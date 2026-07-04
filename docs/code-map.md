@@ -41,6 +41,7 @@ Shared ticker lookup:
 
 - `src/core/jsonFile.js`: generic JSON file reader.
 - `src/core/cache.js`: cache directory creation, JSON cache read/write, and stable SHA-1 cache keys.
+- `src/core/date.js`: date parsing, date ranges, day offsets, and A-share date normalization.
 - `src/core/httpClient.js`: `fetch` wrapper with timeout and a small async delay helper.
 - `src/core/async.js`: small async control-flow helpers, currently bounded parallel `mapLimit`.
 - `src/core/htmlText.js`: HTML entity decoding and HTML-fragment to plain-text cleanup.

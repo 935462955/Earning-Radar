@@ -65,6 +65,7 @@ const {
 } = require("../features/companyProfiles/service");
 const { mapLimit } = require("../core/async");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
+const { toDateOnly, toChinaDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
 const { clampNumber } = require("../core/number");
 const { normalizeTicker, cikPad, cikPlain } = require("../core/symbols");
@@ -284,26 +285,6 @@ function isLikelyNegativeSignal(label, phrase, context) {
   return false;
 }
 
-function toDateOnly(date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function toChinaDateOnly(date = new Date()) {
-  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-function parseDate(value) {
-  if (!value) return null;
-  const time = Date.parse(`${value}T00:00:00Z`);
-  return Number.isNaN(time) ? null : new Date(time);
-}
-
-function addDays(date, days) {
-  const next = new Date(date);
-  next.setUTCDate(next.getUTCDate() + days);
-  return next;
-}
-
 function quarterRange(now = new Date()) {
   const month = now.getUTCMonth();
   const startMonth = Math.floor(month / 3) * 3;
@@ -426,17 +407,6 @@ function sourceSet(...sources) {
   return [...new Set(sources.filter(Boolean))];
 }
 
-function dateRange(start, end) {
-  const days = [];
-  const startDate = parseDate(start);
-  const endDate = parseDate(end);
-  if (!startDate || !endDate) return days;
-  for (let day = startDate; day <= endDate; day = addDays(day, 1)) {
-    days.push(toDateOnly(day));
-  }
-  return days;
-}
-
 function usStockSymbol(ticker) {
   return normalizeTicker(String(ticker || "")).replace(/[^A-Z0-9.-]/g, "");
 }
@@ -497,13 +467,6 @@ function conceptSeries(facts, metric) {
     }
   }
   return { concept: "", series: [] };
-}
-
-function daysBetween(start, end) {
-  const a = parseDate(start);
-  const b = parseDate(end);
-  if (!a || !b) return null;
-  return Math.round((b - a) / DAY) + 1;
 }
 
 function periodPreference(form) {
@@ -6857,10 +6820,6 @@ function previousSequentialAshareReportDate(reportDate) {
   if (value.endsWith("-09-30")) return `${year}-06-30`;
   if (value.endsWith("-12-31")) return `${year}-09-30`;
   return "";
-}
-
-function ashareDate(value) {
-  return String(value || "").slice(0, 10);
 }
 
 function ashareAppointmentDate(row) {
