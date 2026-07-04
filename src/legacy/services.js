@@ -2,43 +2,57 @@ const http = require("node:http");
 const path = require("node:path");
 const fsSync = require("node:fs");
 const fs = require("node:fs/promises");
-const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const { URL } = require("node:url");
 const { PDFParse } = require("pdf-parse");
 
+const { readAiConfig, readAnalysisContextConfig } = require("../config/ai");
 const { ROOT, CACHE_DIR, PORT, SEC_USER_AGENT } = require("../config/runtime");
+const {
+  DAY,
+  SEC_TTL,
+  TEXT_TTL,
+  CALENDAR_TTL,
+  PROFILE_TTL,
+  TRANSLATION_TTL,
+  RANKING_TTL,
+  LLM_ANALYSIS_TTL,
+  ANALYSIS_CACHE_TTL,
+  RELEASE_CANDIDATE_CACHE_TTL,
+  NEXT_EARNINGS_TTL,
+  WEB_CONTEXT_TTL,
+  RESEARCH_ANALYSIS_TTL,
+  RESEARCH_SOURCE_TEXT_LIMIT,
+  RESEARCH_TOTAL_TEXT_LIMIT,
+  RESEARCH_DISCOVERY_RESULT_LIMIT,
+  RESEARCH_DISCOVERY_FETCH_LIMIT,
+  RESEARCH_DISCOVERY_QUERY_LIMIT,
+  NEXT_EARNINGS_LOOKAHEAD_DAYS,
+  RANKING_DISCLOSURE_LOOKBACK_DAYS,
+  EARNINGS_RELEASE_LOOKBACK_DAYS,
+  TEXT_SCAN_MIN_SCORE,
+  RANKING_MIN_SCORE,
+  NET_INCOME_TURNAROUND_MIN_VALUE,
+  NET_INCOME_TURNAROUND_MIN_MARGIN,
+  ENRICH_LIMIT
+} = require("../config/serviceSettings");
+const {
+  cachedEastmoneyJson,
+  eastmoneyDataUrl,
+  eastmoneyAnnouncementUrl,
+  fetchEastmoneyPaged,
+  fetchEastmoneyPagedWithStats
+} = require("../clients/eastmoney");
+const { fetchNasdaqJson, cachedNasdaqJson } = require("../clients/nasdaq");
+const { cachedSecJson, cachedSecText } = require("../clients/sec");
+const { cachedPublicText, fetchFredSeries, fetchWebSearchResults, flattenWebSearchResults } = require("../clients/web");
+const { mapLimit } = require("../core/async");
+const { hashKey, ensureCacheDir, readJson, readCache, writeCache } = require("../core/cache");
+const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
+const { fetchWithTimeout } = require("../core/httpClient");
 const AI_CONFIG = readAiConfig();
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
 
-const DAY = 24 * 60 * 60 * 1000;
-const SEC_TTL = 8 * 60 * 60 * 1000;
-const TEXT_TTL = 12 * 60 * 60 * 1000;
-const CALENDAR_TTL = 6 * 60 * 60 * 1000;
-const PROFILE_TTL = 14 * DAY;
-const TRANSLATION_TTL = 30 * DAY;
-const RANKING_TTL = 4 * 60 * 60 * 1000;
-const LLM_ANALYSIS_TTL = Number(process.env.LLM_ANALYSIS_CACHE_TTL_DAYS || 3650) * DAY;
-const ANALYSIS_CACHE_TTL = Number(process.env.ANALYSIS_CACHE_TTL_DAYS || 3650) * DAY;
-const RELEASE_CANDIDATE_CACHE_TTL = Number(process.env.RELEASE_CANDIDATE_CACHE_TTL_DAYS || 3650) * DAY;
-const NEXT_EARNINGS_TTL = 6 * 60 * 60 * 1000;
-const WEB_CONTEXT_TTL = 12 * 60 * 60 * 1000;
-const RESEARCH_ANALYSIS_TTL = Number(process.env.RESEARCH_ANALYSIS_CACHE_TTL_DAYS || 30) * DAY;
-const RESEARCH_SOURCE_TEXT_LIMIT = Number(process.env.RESEARCH_SOURCE_TEXT_LIMIT || 6000);
-const RESEARCH_TOTAL_TEXT_LIMIT = Number(process.env.RESEARCH_TOTAL_TEXT_LIMIT || 26000);
-const RESEARCH_DISCOVERY_RESULT_LIMIT = Number(process.env.RESEARCH_DISCOVERY_RESULT_LIMIT || 18);
-const RESEARCH_DISCOVERY_FETCH_LIMIT = Number(process.env.RESEARCH_DISCOVERY_FETCH_LIMIT || 8);
-const RESEARCH_DISCOVERY_QUERY_LIMIT = Number(process.env.RESEARCH_DISCOVERY_QUERY_LIMIT || 8);
-const NEXT_EARNINGS_LOOKAHEAD_DAYS = Number(process.env.NEXT_EARNINGS_LOOKAHEAD_DAYS || 90);
-const RANKING_DISCLOSURE_LOOKBACK_DAYS = Number(process.env.RANKING_DISCLOSURE_LOOKBACK_DAYS || 90);
-const EARNINGS_RELEASE_LOOKBACK_DAYS = Number(process.env.EARNINGS_RELEASE_LOOKBACK_DAYS || 10);
-const SEC_REQUEST_DELAY_MS = Number(process.env.SEC_REQUEST_DELAY_MS || 140);
-const TEXT_SCAN_MIN_SCORE = Number(process.env.TEXT_SCAN_MIN_SCORE || 20);
-const RANKING_MIN_SCORE = Number(process.env.RANKING_MIN_SCORE || 30);
-const NET_INCOME_TURNAROUND_MIN_VALUE = Number(process.env.NET_INCOME_TURNAROUND_MIN_VALUE || 1000000);
-const NET_INCOME_TURNAROUND_MIN_MARGIN = Number(process.env.NET_INCOME_TURNAROUND_MIN_MARGIN || 0.03);
-const WEB_CONTEXT_RESULTS_LIMIT = Number(process.env.WEB_CONTEXT_RESULTS_LIMIT || 6);
-const ENRICH_LIMIT = Number(process.env.ENRICH_LIMIT || 100);
 const RANKING_DIAGNOSTICS_VERSION = 24;
 const RELEASE_CANDIDATE_CACHE_VERSION = 3;
 const SIGNAL_PATTERN_VERSION = 6;
@@ -267,271 +281,6 @@ function isLikelyNegativeSignal(label, phrase, context) {
   return false;
 }
 
-let secQueue = Promise.resolve();
-
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function hashKey(value) {
-  return crypto.createHash("sha1").update(value).digest("hex");
-}
-
-function readAiConfig() {
-  const candidates = [
-    process.env.AI_CONFIG_FILE,
-    path.join(ROOT, "config", "ai.local.json")
-  ].filter(Boolean);
-  for (const file of candidates) {
-    try {
-      if (!fsSync.existsSync(file)) continue;
-      const body = fsSync.readFileSync(file, "utf8");
-      return JSON.parse(body);
-    } catch (error) {
-      console.warn(`Failed to read AI config ${file}: ${error.message}`);
-      return {};
-    }
-  }
-  return {};
-}
-
-function readAnalysisContextConfig() {
-  const candidates = [
-    process.env.ANALYSIS_CONTEXT_FILE,
-    path.join(ROOT, "config", "analysis-context.local.json"),
-    path.join(ROOT, "config", "analysis-context.json")
-  ].filter(Boolean);
-  for (const file of candidates) {
-    try {
-      if (!fsSync.existsSync(file)) continue;
-      const body = fsSync.readFileSync(file, "utf8");
-      return JSON.parse(body);
-    } catch (error) {
-      console.warn(`Failed to read analysis context ${file}: ${error.message}`);
-      return {};
-    }
-  }
-  return {};
-}
-
-async function ensureCacheDir() {
-  await fs.mkdir(CACHE_DIR, { recursive: true });
-}
-
-async function readJson(file) {
-  const body = await fs.readFile(file, "utf8");
-  return JSON.parse(body);
-}
-
-async function readCache(name, maxAgeMs) {
-  try {
-    const file = path.join(CACHE_DIR, name);
-    const stat = await fs.stat(file);
-    if (Date.now() - stat.mtimeMs > maxAgeMs) return null;
-    return await readJson(file);
-  } catch {
-    return null;
-  }
-}
-
-async function writeCache(name, payload) {
-  await ensureCacheDir();
-  const file = path.join(CACHE_DIR, name);
-  await fs.writeFile(file, JSON.stringify(payload, null, 2));
-}
-
-async function fetchWithTimeout(url, options = {}) {
-  const timeoutMs = options.timeoutMs || 20000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
-    }
-    return response;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function secFetch(url, type = "json") {
-  const ticket = secQueue.then(async () => {
-    await delay(SEC_REQUEST_DELAY_MS);
-  });
-  secQueue = ticket.catch(() => undefined);
-  await ticket;
-  const response = await fetchWithTimeout(url, {
-    timeoutMs: 25000,
-    headers: {
-      "User-Agent": SEC_USER_AGENT,
-      Accept:
-        type === "json"
-          ? "application/json, text/plain, */*"
-          : "text/html,application/xhtml+xml,text/plain,*/*"
-    }
-  });
-  return type === "json" ? response.json() : response.text();
-}
-
-async function cachedSecJson(url, force = false, ttl = SEC_TTL) {
-  const name = `sec-json-${hashKey(url)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached) return cached;
-  }
-  const payload = await secFetch(url, "json");
-  await writeCache(name, payload);
-  return payload;
-}
-
-async function cachedSecText(url, force = false, ttl = TEXT_TTL) {
-  const name = `sec-text-${hashKey(url)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached?.text) return cached.text;
-  }
-  const text = await secFetch(url, "text");
-  await writeCache(name, { text, url, fetchedAt: new Date().toISOString() });
-  return text;
-}
-
-async function cachedPublicText(url, force = false, ttl = WEB_CONTEXT_TTL, headers = {}) {
-  const name = `public-text-${hashKey(url)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached?.text) return cached.text;
-  }
-  const response = await fetchWithTimeout(url, {
-    timeoutMs: 20000,
-    headers: {
-      "User-Agent": "Mozilla/5.0 earnings-radar/0.1",
-      Accept: "text/html,text/plain,application/xhtml+xml,*/*",
-      ...headers
-    }
-  });
-  const text = await response.text();
-  await writeCache(name, { text, url, fetchedAt: new Date().toISOString() });
-  return text;
-}
-
-function decodeHtmlEntities(value = "") {
-  return String(value)
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
-}
-
-function textFromHtmlFragment(value = "") {
-  return decodeHtmlEntities(String(value).replace(/<[^>]+>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function parseFredCsv(text, seriesId, label) {
-  const lines = String(text || "").trim().split(/\r?\n/);
-  if (!/^observation_date,/i.test(lines[0] || "")) return null;
-  for (let index = lines.length - 1; index > 0; index -= 1) {
-    const [date, rawValue] = lines[index].split(",");
-    const value = Number(rawValue);
-    if (!date || !Number.isFinite(value)) continue;
-    return {
-      id: seriesId,
-      label,
-      date,
-      value,
-      display: `${value}`,
-      source: "FRED"
-    };
-  }
-  return null;
-}
-
-async function fetchFredSeries(seriesId, label, force = false) {
-  const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}`;
-  const text = await cachedPublicText(url, force, WEB_CONTEXT_TTL, {
-    Accept: "text/csv,text/plain,*/*"
-  });
-  const parsed = parseFredCsv(text, seriesId, label);
-  if (!parsed) throw new Error(`FRED ${seriesId} 返回内容不可解析`);
-  return { ...parsed, url };
-}
-
-function duckDuckGoTargetUrl(href) {
-  const decoded = decodeHtmlEntities(href).replace(/^\/\//, "https://");
-  try {
-    const url = new URL(decoded, "https://duckduckgo.com");
-    const target = url.searchParams.get("uddg");
-    return target ? decodeURIComponent(target) : url.href;
-  } catch {
-    return decoded;
-  }
-}
-
-function parseDuckDuckGoLiteResults(html, limit = WEB_CONTEXT_RESULTS_LIMIT) {
-  const results = [];
-  const linkPattern = /<a\b([^>]*\bclass=['"]result-link['"][^>]*)>([\s\S]*?)<\/a>/gi;
-  let match;
-  while ((match = linkPattern.exec(html)) && results.length < limit) {
-    const href = match[1].match(/\bhref=['"]([^'"]+)['"]/i)?.[1] || "";
-    const start = linkPattern.lastIndex;
-    const next = html.slice(start).search(/<a[^>]+class=['"]result-link['"]/i);
-    const block = next >= 0 ? html.slice(start, start + next) : html.slice(start, start + 1600);
-    const snippetMatch = block.match(/<td[^>]+class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/i);
-    const title = textFromHtmlFragment(match[2]);
-    const snippet = textFromHtmlFragment(snippetMatch?.[1] || "");
-    const url = duckDuckGoTargetUrl(href);
-    if (!title || !url) continue;
-    results.push({
-      title,
-      url,
-      snippet,
-      source: "DuckDuckGo Lite"
-    });
-  }
-  return results;
-}
-
-async function fetchWebSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
-  const url = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`;
-  const html = await cachedPublicText(url, force, WEB_CONTEXT_TTL, {
-    Accept: "text/html,application/xhtml+xml,*/*"
-  });
-  return {
-    query,
-    url,
-    results: parseDuckDuckGoLiteResults(html, limit)
-  };
-}
-
-function flattenWebSearchResults(searches = []) {
-  const webResults = [];
-  const failures = [];
-  for (const item of searches || []) {
-    const query = item?.query || item?.item || "";
-    if (item?.error) {
-      failures.push({ query, reason: item.error });
-      continue;
-    }
-    const results = Array.isArray(item?.results) ? item.results : [];
-    if (!Array.isArray(item?.results)) {
-      failures.push({ query, reason: "搜索结果结构缺少 results 数组" });
-    }
-    for (const result of results) {
-      webResults.push({ ...result, query });
-    }
-  }
-  return {
-    webResults: webResults.slice(0, WEB_CONTEXT_RESULTS_LIMIT),
-    failures
-  };
-}
-
 async function cachedPdfText(url, force = false, ttl = TEXT_TTL, options = {}) {
   const first = clampNumber(options.first, 1, 1, 500);
   const last = clampNumber(options.last, 45, first, 500);
@@ -564,153 +313,6 @@ async function cachedPdfText(url, force = false, ttl = TEXT_TTL, options = {}) {
   } finally {
     await parser.destroy?.();
   }
-}
-
-async function fetchNasdaqJson(url) {
-  const response = await fetchWithTimeout(url, {
-    timeoutMs: 18000,
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-      Accept: "application/json, text/plain, */*",
-      Origin: "https://www.nasdaq.com",
-      Referer: "https://www.nasdaq.com/market-activity/earnings"
-    }
-  });
-  return response.json();
-}
-
-async function cachedNasdaqJson(url, force = false, ttl = CALENDAR_TTL) {
-  const name = `nasdaq-json-${hashKey(url)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached) return cached;
-  }
-  const payload = await fetchNasdaqJson(url);
-  await writeCache(name, payload);
-  return payload;
-}
-
-function eastmoneyReferer(url) {
-  if (String(url).includes("emweb.securities.eastmoney.com")) {
-    return "https://emweb.securities.eastmoney.com/";
-  }
-  if (String(url).includes("quote.eastmoney.com") || String(url).includes("push2.eastmoney.com")) {
-    return "https://quote.eastmoney.com/center/gridlist.html";
-  }
-  return "https://data.eastmoney.com/";
-}
-
-async function fetchEastmoneyJson(url) {
-  const response = await fetchWithTimeout(url, {
-    timeoutMs: 20000,
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-      Accept: "application/json, text/plain, */*",
-      Referer: eastmoneyReferer(url)
-    }
-  });
-  return response.json();
-}
-
-async function cachedEastmoneyJson(url, force = false, ttl = CALENDAR_TTL) {
-  const name = `eastmoney-json-${hashKey(url)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached) return cached;
-  }
-  const payload = await fetchEastmoneyJson(url);
-  await writeCache(name, payload);
-  return payload;
-}
-
-async function cachedEastmoneyJsonWithStats(url, force = false, ttl = CALENDAR_TTL) {
-  const name = `eastmoney-json-${hashKey(url)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached) return { payload: cached, apiCalls: 0, cache: "hit" };
-  }
-  const payload = await fetchEastmoneyJson(url);
-  await writeCache(name, payload);
-  return { payload, apiCalls: 1, cache: "fresh" };
-}
-
-function eastmoneyDataUrl(reportName, params = {}) {
-  const query = new URLSearchParams({
-    pageNumber: "1",
-    pageSize: "500",
-    sortColumns: "NOTICE_DATE,SECURITY_CODE",
-    sortTypes: "-1,1",
-    source: "WEB",
-    client: "WEB",
-    reportName,
-    columns: "ALL",
-    ...params
-  });
-  return `https://datacenter-web.eastmoney.com/api/data/v1/get?${query.toString()}`;
-}
-
-function eastmoneyAnnouncementUrl(params = {}) {
-  const query = new URLSearchParams({
-    sr: "-1",
-    page_size: "100",
-    page_index: "1",
-    ann_type: "A",
-    client_source: "web",
-    f_node: "0",
-    s_node: "0",
-    ...params
-  });
-  return `https://np-anotice-stock.eastmoney.com/api/security/ann?${query.toString()}`;
-}
-
-async function fetchEastmoneyPaged(reportName, params = {}, force = false) {
-  const pageSize = Number(params.pageSize || 500);
-  const firstUrl = eastmoneyDataUrl(reportName, { ...params, pageNumber: "1", pageSize });
-  const first = await cachedEastmoneyJson(firstUrl, force);
-  const result = first?.result || {};
-  const rows = [...(result.data || [])];
-  const pages = Math.min(Number(result.pages || 1), 50);
-  if (pages <= 1) return rows;
-  const rest = await mapLimit(
-    Array.from({ length: pages - 1 }, (_, index) => index + 2),
-    4,
-    async (pageNumber) => {
-      const url = eastmoneyDataUrl(reportName, { ...params, pageNumber, pageSize });
-      return cachedEastmoneyJson(url, force);
-    }
-  );
-  for (const page of rest) {
-    if (page?.error) continue;
-    rows.push(...(page?.result?.data || []));
-  }
-  return rows;
-}
-
-async function fetchEastmoneyPagedWithStats(reportName, params = {}, force = false, ttl = CALENDAR_TTL) {
-  const pageSize = Number(params.pageSize || 500);
-  const firstUrl = eastmoneyDataUrl(reportName, { ...params, pageNumber: "1", pageSize });
-  const firstResult = await cachedEastmoneyJsonWithStats(firstUrl, force, ttl);
-  const result = firstResult.payload?.result || {};
-  const rows = [...(result.data || [])];
-  const pages = Math.min(Number(result.pages || 1), 50);
-  let apiCalls = firstResult.apiCalls;
-  if (pages <= 1) return { rows, pages, apiCalls };
-  const rest = await mapLimit(
-    Array.from({ length: pages - 1 }, (_, index) => index + 2),
-    4,
-    async (pageNumber) => {
-      const url = eastmoneyDataUrl(reportName, { ...params, pageNumber, pageSize });
-      return cachedEastmoneyJsonWithStats(url, force, ttl);
-    }
-  );
-  for (const page of rest) {
-    if (page?.error) continue;
-    apiCalls += page.apiCalls || 0;
-    rows.push(...(page.payload?.result?.data || []));
-  }
-  return { rows, pages, apiCalls };
 }
 
 function hasChineseText(value) {
@@ -2327,24 +1929,6 @@ async function enrichFrameCandidateWithCache(candidate, range, force, diagnostic
   });
   mergeDiagnostics(diagnostics, diagnosticsDelta);
   return { ...row, analysisCache: "fresh" };
-}
-
-async function mapLimit(items, limit, iteratee) {
-  const output = new Array(items.length);
-  let cursor = 0;
-  async function worker() {
-    while (cursor < items.length) {
-      const index = cursor;
-      cursor += 1;
-      try {
-        output[index] = await iteratee(items[index], index);
-      } catch (error) {
-        output[index] = { error: error.message, item: items[index] };
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return output;
 }
 
 function metricFromFinancialPoints(points, key, concept = key) {

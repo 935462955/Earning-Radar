@@ -6,13 +6,16 @@ This project is being refactored in small, verifiable steps. The current split k
 
 - `server.js`: starts the Node HTTP server only.
 - `src/config/runtime.js`: owns root paths, cache/public directories, `PORT`, and `SEC_USER_AGENT`.
+- `src/config/ai.js`: reads optional local AI provider and analysis-context config files.
+- `src/config/serviceSettings.js`: centralizes cache TTLs, ranking scan limits, research limits, and API pacing settings.
+- `src/clients/*`: data-source clients for SEC, Nasdaq, Eastmoney, and public web/FRED/DuckDuckGo access.
 - `src/http/routes.js`: owns API route mapping only.
 - `src/http/responses.js`: JSON responses, request body parsing, and SSE wire formatting.
 - `src/http/static.js`: static file serving and extension content types.
 - `src/http/rankingStream.js`: ranking SSE progress stream orchestration.
-- `src/core/`: small shared primitives such as JSON file reads and symbol normalization.
+- `src/core/`: small shared primitives such as JSON file reads, cache reads/writes, HTTP fetch timeouts, and symbol normalization.
 - `src/features/*/index.js`: feature entrypoints used by HTTP routes. These currently delegate to legacy implementations.
-- `src/legacy/services.js`: temporary implementation module containing the existing business logic. Future refactors should move code from here into feature modules.
+- `src/legacy/services.js`: temporary implementation module containing the existing business logic. Shared config/cache/fetch primitives have been extracted; future refactors should move data-source clients and feature logic from here into feature modules.
 
 ## Backend Feature Boundaries
 
@@ -28,6 +31,21 @@ This project is being refactored in small, verifiable steps. The current split k
 | Translation | `src/features/translation/index.js` | `src/legacy/services.js` `getChineseTranslation` | `src/features/translation/` |
 | Status | `src/features/status/index.js` | `src/config/runtime.js` + `src/features/universe/index.js` | `src/features/status/` |
 | Universe config | `src/features/universe/index.js` | `config/universe.json` via `src/core/jsonFile.js` | `src/features/universe/` |
+
+## Backend Core Utilities
+
+- `src/core/jsonFile.js`: generic JSON file reader.
+- `src/core/cache.js`: cache directory creation, JSON cache read/write, and stable SHA-1 cache keys.
+- `src/core/httpClient.js`: `fetch` wrapper with timeout and a small async delay helper.
+- `src/core/async.js`: small async control-flow helpers, currently bounded parallel `mapLimit`.
+- `src/core/htmlText.js`: HTML entity decoding and HTML-fragment to plain-text cleanup.
+
+## Backend Data Clients
+
+- `src/clients/sec.js`: SEC request pacing plus cached JSON/text retrieval.
+- `src/clients/nasdaq.js`: Nasdaq calendar/profile JSON fetch and cache wrapper.
+- `src/clients/eastmoney.js`: Eastmoney headers, API URL builders, cached JSON retrieval, and paged report loading.
+- `src/clients/web.js`: public text fetch cache, FRED CSV parsing, DuckDuckGo Lite parsing, and search-result flattening.
 
 ## API Routes
 
