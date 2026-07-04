@@ -67,12 +67,13 @@ const {
   fetchAshareCompanyProfile,
   getAshareCompanyProfiles
 } = require("../features/companyProfiles/service");
+const { usStockSymbol, usStockLinks, stockUrl, secFilingUrl } = require("../features/us/market");
 const { mapLimit } = require("../core/async");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
 const { toDateOnly, toChinaDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
-const { normalizeTicker, cikPad, cikPlain } = require("../core/symbols");
+const { normalizeTicker, cikPad } = require("../core/symbols");
 const { normalizeSignalText } = require("../core/text");
 const { loadUniverse, normalizedSearchText, loadTickerMap, resolveTickerQueries } = require("../features/universe");
 const AI_CONFIG = readAiConfig();
@@ -409,40 +410,6 @@ function rankingOptionsFingerprint(options) {
 
 function sourceSet(...sources) {
   return [...new Set(sources.filter(Boolean))];
-}
-
-function usStockSymbol(ticker) {
-  return normalizeTicker(String(ticker || "")).replace(/[^A-Z0-9.-]/g, "");
-}
-
-function eastmoneyUsStockUrl(ticker) {
-  return `https://quote.eastmoney.com/us/${encodeURIComponent(usStockSymbol(ticker))}.html`;
-}
-
-function xueqiuUsStockUrl(ticker) {
-  return `https://xueqiu.com/S/${encodeURIComponent(usStockSymbol(ticker))}`;
-}
-
-function sinaUsStockUrl(ticker) {
-  return `https://stock.finance.sina.com.cn/usstock/quotes/${encodeURIComponent(usStockSymbol(ticker))}.html`;
-}
-
-function usStockLinks(ticker) {
-  return [
-    { label: "东财", url: eastmoneyUsStockUrl(ticker) },
-    { label: "雪球", url: xueqiuUsStockUrl(ticker) },
-    { label: "新浪", url: sinaUsStockUrl(ticker) }
-  ];
-}
-
-function stockUrl(ticker) {
-  return eastmoneyUsStockUrl(ticker);
-}
-
-function secFilingUrl(cik, accessionNumber, primaryDocument) {
-  if (!cik || !accessionNumber || !primaryDocument) return "";
-  const accession = accessionNumber.replaceAll("-", "");
-  return `https://www.sec.gov/Archives/edgar/data/${cikPlain(cik)}/${accession}/${primaryDocument}`;
 }
 
 function zipFilings(recent) {
