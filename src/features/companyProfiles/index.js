@@ -1,9 +1,9 @@
 const {
-  getCompanyProfiles,
   getAshareCompanyProfiles
 } = require("../../legacy/services");
+const { getUsCompanyProfiles } = require("./service");
 
 module.exports = {
-  getUsCompanyProfiles: getCompanyProfiles,
+  getUsCompanyProfiles,
   getAshareCompanyProfiles
 };

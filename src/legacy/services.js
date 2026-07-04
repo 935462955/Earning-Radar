@@ -45,12 +45,18 @@ const { fetchNasdaqJson, cachedNasdaqJson } = require("../clients/nasdaq");
 const { cachedPdfText } = require("../clients/pdf");
 const { cachedSecJson, cachedSecText } = require("../clients/sec");
 const { cachedPublicText, fetchFredSeries, fetchWebSearchResults, flattenWebSearchResults } = require("../clients/web");
-const { translateToChinese } = require("../features/translation/service");
+const {
+  fetchNasdaqCompanyProfile,
+  fetchSecCompanyProfile,
+  getUsCompanyProfiles: getCompanyProfiles
+} = require("../features/companyProfiles/service");
 const { mapLimit } = require("../core/async");
-const { hashKey, ensureCacheDir, readJson, readCache, writeCache } = require("../core/cache");
+const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
 const { clampNumber } = require("../core/number");
-const { normalizeSignalText } = require("../core/text");
+const { normalizeTicker, cikPad, cikPlain } = require("../core/symbols");
+const { normalizeSignalText, normalizedDescription } = require("../core/text");
+const { loadUniverse, normalizedSearchText, loadTickerMap, resolveTickerQueries } = require("../features/universe");
 const AI_CONFIG = readAiConfig();
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
 
@@ -88,23 +94,6 @@ const TEXT_FORMS = new Set([
   "F-1/A",
   "424B4",
   "424B5"
-]);
-
-const COMPANY_QUERY_ALIASES = new Map([
-  ["美光", "MU"],
-  ["美光科技", "MU"],
-  ["英伟达", "NVDA"],
-  ["辉达", "NVDA"],
-  ["苹果", "AAPL"],
-  ["微软", "MSFT"],
-  ["特斯拉", "TSLA"],
-  ["谷歌", "GOOGL"],
-  ["亚马逊", "AMZN"],
-  ["脸书", "META"],
-  ["Meta", "META"],
-  ["博通", "AVGO"],
-  ["超威", "AMD"],
-  ["台积电", "TSM"]
 ]);
 
 const METRICS = {
@@ -338,18 +327,6 @@ function reportingFrame(now = new Date()) {
   };
 }
 
-function cikPad(cik) {
-  return String(cik).padStart(10, "0");
-}
-
-function cikPlain(cik) {
-  return String(Number(cik));
-}
-
-function normalizeTicker(ticker) {
-  return ticker.toUpperCase().replace(".", "-");
-}
-
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -397,15 +374,6 @@ function parseCompanyQueries(input = "") {
     }
   }
   return queries.slice(0, 20);
-}
-
-function normalizedSearchText(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9\u3400-\u9fff]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function parseRankingOptions(params = new URLSearchParams()) {
@@ -505,54 +473,6 @@ function zipFilings(recent) {
 function inDateRange(value, start, end) {
   if (!value) return false;
   return value >= start && value <= end;
-}
-
-async function loadUniverse() {
-  const config = await readJson(path.join(ROOT, "config", "universe.json"));
-  const symbols = [...new Set((config.symbols || []).map(normalizeTicker))];
-  return { ...config, symbols };
-}
-
-async function loadTickerMap(force = false) {
-  const url = "https://www.sec.gov/files/company_tickers_exchange.json";
-  const payload = await cachedSecJson(url, force, DAY);
-  const map = new Map();
-  for (const row of payload.data || []) {
-    const [cik, name, ticker, exchange] = row;
-    map.set(normalizeTicker(ticker), { cik, name, ticker: normalizeTicker(ticker), exchange });
-  }
-  return map;
-}
-
-function resolveTickerQueries(tickerMap, queries = []) {
-  const matches = new Map();
-  const missing = [];
-  const companies = [...tickerMap.values()];
-  for (const query of queries) {
-    const aliasTicker =
-      COMPANY_QUERY_ALIASES.get(query.trim()) ||
-      COMPANY_QUERY_ALIASES.get(normalizedSearchText(query));
-    const normalizedTickerQuery = normalizeTicker(aliasTicker || query);
-    let match =
-      tickerMap.get(normalizedTickerQuery) ||
-      companies.find((company) => normalizedSearchText(company.name) === normalizedSearchText(query)) ||
-      companies.find((company) => normalizedSearchText(company.name).startsWith(normalizedSearchText(query))) ||
-      (normalizedSearchText(query).length >= 3
-        ? companies.find((company) => normalizedSearchText(company.name).includes(normalizedSearchText(query)))
-        : null);
-    if (!match) {
-      missing.push({
-        query,
-        reason: "指定公司未在 SEC ticker/name 映射中匹配到"
-      });
-      continue;
-    }
-    const symbol = normalizeTicker(match.ticker);
-    const existing = matches.get(symbol) || { ...match, ticker: symbol, queries: [] };
-    existing.queries = sourceSet(...existing.queries, query);
-    matches.set(symbol, existing);
-  }
-  return { matches: [...matches.values()], missing };
 }
 
 function conceptSeries(facts, metric) {
@@ -2746,139 +2666,6 @@ async function getNextNasdaqEarningsMap(symbols, force = false, progress = null)
   };
   await writeCache(cacheName, payload);
   return { ...payload, cache: "fresh" };
-}
-
-function fieldValue(data, key) {
-  const value = data?.[key];
-  if (value && typeof value === "object" && "value" in value) return value.value || "";
-  return value || "";
-}
-
-function conciseDescription(value, maxLength = 260) {
-  const normalized = String(value || "").replace(/\s+/g, " ").trim();
-  if (!normalized) return "";
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength - 3).trim()}...`;
-}
-
-function normalizedDescription(value, maxLength = 1800) {
-  return String(value || "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLength);
-}
-
-async function fetchNasdaqCompanyProfile(symbol, force = false) {
-  const url = `https://api.nasdaq.com/api/company/${encodeURIComponent(
-    symbol
-  )}/company-profile`;
-  const payload = await cachedNasdaqJson(url, force, PROFILE_TTL);
-  const data = payload?.data || {};
-  const businessDescription = normalizedDescription(fieldValue(data, "CompanyDescription"));
-  return {
-    symbol,
-    name: fieldValue(data, "CompanyName"),
-    sector: fieldValue(data, "Sector"),
-    industry: fieldValue(data, "Industry"),
-    region: fieldValue(data, "Region"),
-    businessDescription,
-    profileSource: businessDescription ? "Nasdaq company profile" : "",
-    status: businessDescription ? "ok" : "empty"
-  };
-}
-
-async function fetchSecCompanyProfile(symbol, company, force = false) {
-  if (!company?.cik) {
-    return {
-      symbol,
-      businessDescription: "",
-      profileSource: "",
-      status: "missing-cik"
-    };
-  }
-  const submissionsUrl = `https://data.sec.gov/submissions/CIK${cikPad(company.cik)}.json`;
-  const submissions = await cachedSecJson(submissionsUrl, force, PROFILE_TTL);
-  const sicDescription = conciseDescription(submissions.sicDescription || "");
-  return {
-    symbol,
-    name: submissions.name || company.name || symbol,
-    sector: "",
-    industry: sicDescription,
-    region: "",
-    businessDescription: sicDescription ? `SEC 行业分类：${sicDescription}` : "",
-    profileSource: sicDescription ? "SEC submissions" : "",
-    status: sicDescription ? "ok" : "empty"
-  };
-}
-
-async function getCompanyProfiles(symbols, force = false) {
-  const normalizedSymbols = [
-    ...new Set(
-      String(symbols || "")
-        .split(/[,，\s]+/)
-        .map((symbol) => normalizeTicker(symbol.trim()))
-        .filter(Boolean)
-    )
-  ].slice(0, 120);
-  const tickerMap = await loadTickerMap(force);
-  const rows = await mapLimit(normalizedSymbols, 5, async (symbol) => {
-    const company = tickerMap.get(symbol);
-    let profile;
-    try {
-      profile = await fetchNasdaqCompanyProfile(symbol, force);
-    } catch {
-      // Fall back to SEC below.
-    }
-    if (!profile?.businessDescription && !profile?.industry && !profile?.sector) {
-      try {
-        profile = await fetchSecCompanyProfile(symbol, company, force);
-      } catch (error) {
-        return {
-          symbol,
-          businessDescription: "",
-          profileSource: "",
-          status: "error",
-          error: error.message
-        };
-      }
-    }
-
-    const sourceName = profile.name || company?.name || symbol;
-    try {
-      const translation = await translateToChinese(sourceName, force);
-      if (translation.status === "ok") {
-        profile.chineseName = translation.translatedText;
-        profile.nameTranslationSource = translation.provider;
-      }
-    } catch {
-      profile.chineseName = "";
-      profile.nameTranslationSource = "";
-    }
-    return profile;
-  });
-  const profiles = {};
-  for (const row of rows) {
-    if (row?.error) {
-      const symbol = row.item || "";
-      if (!symbol) continue;
-      profiles[symbol] = {
-        symbol,
-        businessDescription: "",
-        profileSource: "",
-        status: "error",
-        error: row.error
-      };
-      continue;
-    }
-    if (!row?.symbol) continue;
-    profiles[row.symbol] = row;
-  }
-  return {
-    generatedAt: new Date().toISOString(),
-    source: "Nasdaq company profile; SEC submissions fallback",
-    requested: normalizedSymbols.length,
-    profiles
-  };
 }
 
 const FINANCIAL_METRICS = [

@@ -5,6 +5,22 @@ function normalizeSignalText(text) {
     .trim();
 }
 
+function conciseText(value, maxLength = 260) {
+  const normalized = String(value || "").replace(/\s+/g, " ").trim();
+  if (!normalized) return "";
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength - 3).trim()}...`;
+}
+
+function normalizedDescription(value, maxLength = 1800) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
 module.exports = {
-  normalizeSignalText
+  normalizeSignalText,
+  conciseText,
+  normalizedDescription
 };

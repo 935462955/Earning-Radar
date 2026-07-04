@@ -3,6 +3,11 @@ const path = require("node:path");
 const { ROOT } = require("../../config/runtime");
 const { readJsonFile } = require("../../core/jsonFile");
 const { normalizeTicker } = require("../../core/symbols");
+const {
+  normalizedSearchText,
+  loadTickerMap,
+  resolveTickerQueries
+} = require("./tickerMap");
 
 async function loadUniverse() {
   const config = await readJsonFile(path.join(ROOT, "config", "universe.json"));
@@ -11,5 +16,8 @@ async function loadUniverse() {
 }
 
 module.exports = {
-  loadUniverse
+  loadUniverse,
+  normalizedSearchText,
+  loadTickerMap,
+  resolveTickerQueries
 };
