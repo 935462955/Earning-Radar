@@ -8,7 +8,24 @@
 
 ```bash
 cd /Users/bytedance/Documents/Codex/2026-06-17/new-chat
-SEC_USER_AGENT="earnings-radar your@email.com" node server.js
+SEC_USER_AGENT="earnings-radar your@email.com" pnpm start
+```
+
+开发时推荐使用 Vite + Node watch，前端改动会由 Vite 刷新，后端改动会自动重启 Node 服务：
+
+```bash
+pnpm dev
+```
+
+默认会启动两个地址：
+
+- 前端开发页：http://localhost:5173/
+- 后端 API / 静态兜底：http://localhost:4173/
+
+如果只想启动后端自动重启服务，可以运行：
+
+```bash
+pnpm dev:server
 ```
 
 财务报表页的“AI 分析”默认点击后唤起本机 `codex exec` 做只读分析，不会在页面加载或刷新图表时自动调用。推荐复制本地配置文件；`config/ai.local.json` 已被 `.gitignore` 排除，不会上传到 GitHub。
@@ -56,7 +73,7 @@ AI_ANALYSIS_PROVIDER="openai" OPENAI_API_KEY="你的 key" OPENAI_MODEL="gpt-4.1-
 
 `config/analysis-context.local.json` 用来给 AI 分析补充当前经济/货币政策、行业景气天花板、供需约束和单家公司定性判断。该文件也被 `.gitignore` 排除，不会上传 GitHub。没有填写时，系统会提供一个“默认分析框架”，AI 会把宏观和行业结论标成待验证变量；只有你填写了实时政策、行业价格/订单/库存等上下文后，才会升级为更明确的外部结论。
 
-启动后打开：
+使用 `pnpm start` 或 `pnpm dev:server` 启动后打开：
 
 - 首页排名：http://localhost:4173/
 - 财报日历：http://localhost:4173/calendar.html
