@@ -24,7 +24,7 @@ This project is being refactored in small, verifiable steps. The current split k
 | US ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getRankings` and related SEC helpers | `src/features/ranking/us/` |
 | A-share ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getAshareRankings` and Eastmoney helpers | `src/features/ranking/cn/` |
 | Earnings calendars | `src/features/calendar/index.js` | `src/legacy/services.js` `getCalendar`, `getAshareCalendar` | `src/features/calendar/` |
-| Company profiles | `src/features/companyProfiles/index.js` | US profiles in `src/features/companyProfiles/service.js`; A-share profiles still in `src/legacy/services.js` | `src/features/companyProfiles/` |
+| Company profiles | `src/features/companyProfiles/index.js` | `src/features/companyProfiles/service.js` | `src/features/companyProfiles/` |
 | Financial statements | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancials`, `getUsFinancials`, `getAshareFinancials` | `src/features/financials/` |
 | Financial AI analysis | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancialLlmAnalysis` and evidence/context helpers | `src/features/analysis/` |
 | Research radar | `src/features/research/index.js` | `src/legacy/services.js` `getResearchAnalysis` | `src/features/research/` |
@@ -35,6 +35,7 @@ This project is being refactored in small, verifiable steps. The current split k
 Shared ticker lookup:
 
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
+- `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
 
 ## Backend Core Utilities
 

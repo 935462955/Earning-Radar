@@ -1,9 +1,15 @@
 const { PROFILE_TTL } = require("../../config/serviceSettings");
+const { cachedEastmoneyJson } = require("../../clients/eastmoney");
 const { cachedNasdaqJson } = require("../../clients/nasdaq");
 const { cachedSecJson } = require("../../clients/sec");
 const { mapLimit } = require("../../core/async");
 const { cikPad, normalizeTicker } = require("../../core/symbols");
 const { conciseText, normalizedDescription } = require("../../core/text");
+const {
+  ashareMarketCapDisplay,
+  ashareSecucodeFromCode,
+  fetchAshareQuotes
+} = require("../ashare/market");
 const { translateToChinese } = require("../translation/service");
 const { loadTickerMap } = require("../universe");
 
@@ -134,8 +140,80 @@ async function getUsCompanyProfiles(symbols, force = false) {
   };
 }
 
+async function fetchAshareCompanyProfile(symbol, force = false) {
+  const code = normalizeTicker(symbol).slice(0, 6);
+  const secucode = ashareSecucodeFromCode(code);
+  const params = new URLSearchParams({
+    pageNumber: "1",
+    pageSize: "1",
+    source: "HSF10",
+    client: "PC",
+    reportName: "RPT_F10_ORG_BASICINFO",
+    columns: "ALL",
+    filter: `(SECUCODE="${secucode}")`
+  });
+  const url = `https://datacenter.eastmoney.com/securities/api/data/v1/get?${params.toString()}`;
+  const payload = await cachedEastmoneyJson(url, force, PROFILE_TTL);
+  const data = payload?.result?.data?.[0] || {};
+  const quoteMap = await fetchAshareQuotes([secucode], force);
+  const quote = quoteMap.get(code) || {};
+  return {
+    symbol: code,
+    name: data.SECURITY_NAME_ABBR || quote.name || code,
+    chineseName: data.ORG_NAME || "",
+    sector: data.EM2016 || "",
+    industry: quote.industry || data.MAIN_BUSINESS || "",
+    region: data.REGIONBK || "",
+    marketCap: ashareMarketCapDisplay(quote.marketCap),
+    businessDescription: normalizedDescription(
+      [data.MAIN_BUSINESS ? `主营业务：${data.MAIN_BUSINESS}` : "", data.ORG_PROFIE || ""]
+        .filter(Boolean)
+        .join("。"),
+      1800
+    ),
+    profileSource: "东方财富 F10 公司资料",
+    status: data.SECURITY_CODE ? "ok" : "empty"
+  };
+}
+
+async function getAshareCompanyProfiles(symbols, force = false) {
+  const normalizedSymbols = [
+    ...new Set(
+      String(symbols || "")
+        .split(/[,，\s]+/)
+        .map((symbol) => symbol.trim().slice(0, 6))
+        .filter(Boolean)
+    )
+  ].slice(0, 120);
+  if (!normalizedSymbols.length) {
+    return {
+      generatedAt: new Date().toISOString(),
+      source: "东方财富 F10 公司资料",
+      requested: 0,
+      profiles: {}
+    };
+  }
+  const rows = await mapLimit(normalizedSymbols, 5, (symbol) => fetchAshareCompanyProfile(symbol, force));
+  const profiles = {};
+  for (const row of rows) {
+    if (row?.error) {
+      profiles[row.item || ""] = { symbol: row.item || "", status: "error", businessDescription: "", error: row.error };
+    } else if (row?.symbol) {
+      profiles[row.symbol] = row;
+    }
+  }
+  return {
+    generatedAt: new Date().toISOString(),
+    source: "东方财富 F10 公司资料",
+    requested: normalizedSymbols.length,
+    profiles
+  };
+}
+
 module.exports = {
   fetchNasdaqCompanyProfile,
   fetchSecCompanyProfile,
-  getUsCompanyProfiles
+  getUsCompanyProfiles,
+  fetchAshareCompanyProfile,
+  getAshareCompanyProfiles
 };
