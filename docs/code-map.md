@@ -36,6 +36,7 @@ Shared ticker lookup:
 
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
 - `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
+- `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
 
 ## Backend Core Utilities
 
@@ -45,7 +46,7 @@ Shared ticker lookup:
 - `src/core/httpClient.js`: `fetch` wrapper with timeout and a small async delay helper.
 - `src/core/async.js`: small async control-flow helpers, currently bounded parallel `mapLimit`.
 - `src/core/htmlText.js`: HTML entity decoding and HTML-fragment to plain-text cleanup.
-- `src/core/number.js`: numeric coercion/clamping helpers shared by route option parsing and clients.
+- `src/core/number.js`: numeric coercion/clamping helpers shared by route option parsing, financial metrics, and clients.
 - `src/core/text.js`: shared text normalization used by signal scanning and PDF extraction.
 - `src/core/symbols.js`: ticker normalization and SEC CIK formatting helpers.
 
