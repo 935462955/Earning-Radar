@@ -41,6 +41,23 @@ import {
   updateRankingProgress
 } from "./js/pages/ranking/progress.js";
 import { persistAnalysisOptions, rankingQuery, restoreAnalysisOptions } from "./js/pages/ranking/options.js";
+import {
+  baseFinancialChartOption,
+  chartContainer,
+  countAxisFormatter,
+  financialDisplayPoints,
+  financialMetricMap,
+  financialPageParams,
+  financialSeries,
+  financialValue,
+  formatFinancialValue,
+  marketCapChartPoints,
+  moneyAxisFormatter,
+  percentAxisFormatter,
+  pointLabel,
+  shareholderDisplayPoints,
+  yoyValue
+} from "./js/pages/financials/helpers.js";
 
 function normalizeSearchText(value) {
   return String(value || "")
@@ -859,58 +876,6 @@ async function loadCalendar(force = false) {
   }
 }
 
-function financialPageParams() {
-  const params = new URLSearchParams(window.location.search);
-  return {
-    market: params.get("market") === "cn" ? "cn" : "us",
-    symbol: params.get("symbol") || "",
-    name: params.get("name") || ""
-  };
-}
-
-function financialMetricMap(payload) {
-  return Object.fromEntries((payload.metrics || []).map((metric) => [metric.key, metric]));
-}
-
-function financialValue(point, key) {
-  const value = point?.[key];
-  if (value == null || value === "") return null;
-  return Number.isFinite(Number(value)) ? Number(value) : null;
-}
-
-function compactNumber(value, digits = 2) {
-  if (!Number.isFinite(value)) return "--";
-  return Number(value).toLocaleString("zh-CN", {
-    maximumFractionDigits: digits,
-    minimumFractionDigits: digits === 0 || Math.abs(value) >= 100 ? 0 : 1
-  });
-}
-
-function formatFinancialValue(value, payload, unit = "money") {
-  if (value == null || Number.isNaN(Number(value))) return "--";
-  if (unit === "percent") return pct(Number(value));
-  if (unit === "ratio") return `${compactNumber(Number(value), 2)}x`;
-  if (unit === "count") return `${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 0 })}户`;
-  return `${compactNumber(Number(value) / (payload.unitDivisor || 1), 2)}${payload.unitLabel || ""}`;
-}
-
-function yoyValue(points, index, key) {
-  const current = financialValue(points[index], key);
-  const currentPoint = points[index] || {};
-  const priorIndex =
-    currentPoint.quarter != null
-      ? points.findIndex((point) => point.year === currentPoint.year - 1 && point.quarter === currentPoint.quarter)
-      : index - 1;
-  if (priorIndex < 0) return null;
-  const prior = financialValue(points[priorIndex], key);
-  if (current == null || prior == null || Math.abs(prior) < 1) return null;
-  return (current - prior) / Math.abs(prior);
-}
-
-function chartColor(index) {
-  return ["#2563eb", "#0f9f6e", "#c98500", "#7c3aed", "#ef4444", "#0891b2"][index % 6];
-}
-
 function renderFinancialCards(payload) {
   const points = financialDisplayPoints(payload);
   const latest = points[points.length - 1] || {};
@@ -929,144 +894,9 @@ function renderFinancialCards(payload) {
   $("#financial-summary").innerHTML = cards.join("");
 }
 
-function pointLabel(point) {
-  return point.periodLabel || (point.quarter ? `${point.year}Q${point.quarter}` : String(point.year || point.date || ""));
-}
-
-function financialDisplayPoints(payload) {
-  const points = (payload.quarterly?.length ? payload.quarterly : payload.annual || [])
-    .filter((point) => point.year)
-    .sort((a, b) => {
-      if (a.year !== b.year) return a.year - b.year;
-      return (a.quarter || 0) - (b.quarter || 0);
-    });
-  return points.slice(-20);
-}
-
 function disposeFinancialCharts() {
   state.financialCharts.forEach((chart) => chart.dispose());
   state.financialCharts = [];
-}
-
-function rawFinancialValue(value, currency) {
-  if (value == null || Number.isNaN(Number(value))) return "--";
-  return `${currency || ""}${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
-}
-
-function financialTooltipFormatter(payload, metricMap) {
-  return (items) => {
-    const list = Array.isArray(items) ? items : [items];
-    const axis = list[0]?.axisValueLabel || "";
-    const rows = list
-      .map((item) => {
-        const key = item.seriesId || item.seriesName;
-        const metric = metricMap[key] || { unit: "money" };
-        const value = Array.isArray(item.value) ? item.value[1] : item.value;
-        if (value == null || Number.isNaN(Number(value))) return "";
-        const rawPrefix = ["count", "percent", "ratio"].includes(metric.unit) ? "" : payload.currency;
-        return `<div class="tooltip-row">
-          <span>${item.marker}${escapeHtml(item.seriesName)}</span>
-          <strong>${escapeHtml(formatFinancialValue(value, payload, metric.unit))}</strong>
-          <em>${escapeHtml(rawFinancialValue(value, rawPrefix))}</em>
-        </div>`;
-      })
-      .join("");
-    return `<div class="financial-tooltip"><strong>${escapeHtml(axis)}</strong>${rows}</div>`;
-  };
-}
-
-function moneyAxisFormatter(payload) {
-  return (value) => formatFinancialValue(value, payload, "money");
-}
-
-function percentAxisFormatter(value) {
-  return pct(Number(value));
-}
-
-function countAxisFormatter(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "--";
-  if (Math.abs(number) >= 10000) return `${compactNumber(number / 10000, 2)}万户`;
-  return `${compactNumber(number, 0)}户`;
-}
-
-function financialSeries(payload, points, key, options = {}) {
-  const metricMap = financialMetricMap(payload);
-  const metric = metricMap[key] || { label: key, unit: "money" };
-  return {
-    id: key,
-    name: metric.label,
-    type: options.type || "bar",
-    yAxisIndex: options.yAxisIndex || 0,
-    data: points.map((point) => financialValue(point, key)),
-    smooth: options.smooth !== false,
-    connectNulls: false,
-    barMaxWidth: 26,
-    symbolSize: 7,
-    lineStyle: { width: 3 },
-    itemStyle: options.color ? { color: options.color } : undefined,
-    emphasis: { focus: "series" }
-  };
-}
-
-function baseFinancialChartOption(title, payload, points, yAxes, series) {
-  const metricMap = financialMetricMap(payload);
-  return {
-    color: series.map((item, index) => item.itemStyle?.color || chartColor(index)),
-    title: { text: title, left: 0, top: 0, textStyle: { fontSize: 16, fontWeight: 800, color: "#101828" } },
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "cross" },
-      appendToBody: true,
-      formatter: financialTooltipFormatter(payload, metricMap)
-    },
-    legend: { top: 2, right: 0, type: "scroll" },
-    grid: { left: 62, right: yAxes.length > 1 ? 72 : 28, top: 54, bottom: 64, containLabel: true },
-    dataZoom: [
-      { type: "inside", start: Math.max(0, 100 - (12 / Math.max(points.length, 1)) * 100), end: 100 },
-      { type: "slider", height: 22, bottom: 12, start: Math.max(0, 100 - (12 / Math.max(points.length, 1)) * 100), end: 100 }
-    ],
-    xAxis: {
-      type: "category",
-      data: points.map(pointLabel),
-      axisLabel: { rotate: points.length > 10 ? 35 : 0, color: "#344054", fontWeight: 700 }
-    },
-    yAxis: yAxes,
-    series
-  };
-}
-
-function chartContainer(title, id, wide = false) {
-  return `<section class="chart-card${wide ? " is-wide" : ""}">
-    <div class="chart-container" id="${escapeHtml(id)}" role="img" aria-label="${escapeHtml(title)}"></div>
-  </section>`;
-}
-
-function marketCapChartPoints(payload, points) {
-  const latest = payload.latestMarketCap || {};
-  const latestValue = Number(latest.value);
-  if (!Number.isFinite(latestValue)) return points;
-  const lastPoint = points[points.length - 1] || {};
-  const lastMarketDate = lastPoint.marketCapTradeDate || lastPoint.date || "";
-  if (latest.tradeDate && lastMarketDate && latest.tradeDate <= lastMarketDate) return points;
-  return [
-    ...points,
-    {
-      date: latest.tradeDate || "",
-      periodLabel: latest.tradeDate ? `最新市值\n${latest.tradeDate.slice(5)}` : "最新市值",
-      marketCap: latestValue,
-      revenue: null,
-      netIncome: null,
-      isLatestMarketCap: true
-    }
-  ];
-}
-
-function shareholderDisplayPoints(payload) {
-  return (payload.shareholderTrend || [])
-    .filter((point) => point.date && Number.isFinite(Number(point.shareholderCount)))
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-    .slice(-40);
 }
 
 function renderFinancialCharts(payload, points) {

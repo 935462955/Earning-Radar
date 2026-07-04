@@ -56,6 +56,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/pages/ranking/options.js`: ranking control form persistence and query string generation.
 - `public/js/pages/ranking/progress.js`: ranking progress panel and EventSource progress labels.
 - `public/js/pages/calendar/helpers.js`: calendar/date, market-cap, profile text, and expansion helpers.
+- `public/js/pages/financials/helpers.js`: financial page params, metric formatting, point selection, and ECharts option helpers.
 - `public/styles.css`: current shared and page-specific styles.
 - `public/*.html`: static page shells.
 - `public/vendor/echarts.min.js`: local chart library used by `financials.html`.
@@ -66,7 +67,7 @@ Target frontend split:
 - `public/js/core/`: API client, DOM helpers, formatting, market routing, stock links, shared state helpers. The first core modules already live here.
 - `public/js/pages/ranking/`: ranking table, diagnostics, progress stream, controls. Several helper modules already live here; page orchestration still remains in `public/app.js`.
 - `public/js/pages/calendar/`: calendar grid, day panel, profile translation. Shared helpers already live here; page orchestration still remains in `public/app.js`.
-- `public/js/pages/financials/`: cards, charts, table, AI panel.
+- `public/js/pages/financials/`: cards, charts, table, AI panel. Calculation and chart-option helpers already live here; page orchestration still remains in `public/app.js`.
 - `public/js/pages/research/`: research input, source cards, AI result rendering.
 
 ## Developer Tooling
