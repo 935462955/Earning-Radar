@@ -4,7 +4,6 @@ const fsSync = require("node:fs");
 const fs = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { URL } = require("node:url");
-const { PDFParse } = require("pdf-parse");
 
 const { readAiConfig, readAnalysisContextConfig } = require("../config/ai");
 const { ROOT, CACHE_DIR, PORT, SEC_USER_AGENT } = require("../config/runtime");
@@ -14,7 +13,6 @@ const {
   TEXT_TTL,
   CALENDAR_TTL,
   PROFILE_TTL,
-  TRANSLATION_TTL,
   RANKING_TTL,
   LLM_ANALYSIS_TTL,
   ANALYSIS_CACHE_TTL,
@@ -44,12 +42,15 @@ const {
   fetchEastmoneyPagedWithStats
 } = require("../clients/eastmoney");
 const { fetchNasdaqJson, cachedNasdaqJson } = require("../clients/nasdaq");
+const { cachedPdfText } = require("../clients/pdf");
 const { cachedSecJson, cachedSecText } = require("../clients/sec");
 const { cachedPublicText, fetchFredSeries, fetchWebSearchResults, flattenWebSearchResults } = require("../clients/web");
+const { translateToChinese } = require("../features/translation/service");
 const { mapLimit } = require("../core/async");
 const { hashKey, ensureCacheDir, readJson, readCache, writeCache } = require("../core/cache");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
-const { fetchWithTimeout } = require("../core/httpClient");
+const { clampNumber } = require("../core/number");
+const { normalizeSignalText } = require("../core/text");
 const AI_CONFIG = readAiConfig();
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
 
@@ -281,101 +282,6 @@ function isLikelyNegativeSignal(label, phrase, context) {
   return false;
 }
 
-async function cachedPdfText(url, force = false, ttl = TEXT_TTL, options = {}) {
-  const first = clampNumber(options.first, 1, 1, 500);
-  const last = clampNumber(options.last, 45, first, 500);
-  const name = `pdf-text-${hashKey(`${url}:${first}:${last}`)}.json`;
-  if (!force) {
-    const cached = await readCache(name, ttl);
-    if (cached?.text) return cached.text;
-  }
-  const response = await fetchWithTimeout(url, {
-    timeoutMs: 60000,
-    headers: {
-      "User-Agent": SEC_USER_AGENT,
-      Accept: "application/pdf,*/*"
-    }
-  });
-  const data = new Uint8Array(await response.arrayBuffer());
-  const parser = new PDFParse({ data });
-  try {
-    const result = await parser.getText({ first, last });
-    const text = normalizeSignalText(result.text || "");
-    await writeCache(name, {
-      text,
-      url,
-      first,
-      last,
-      pages: result.total || null,
-      fetchedAt: new Date().toISOString()
-    });
-    return text;
-  } finally {
-    await parser.destroy?.();
-  }
-}
-
-function hasChineseText(value) {
-  return /[\u3400-\u9fff]/.test(String(value || ""));
-}
-
-function isUsefulChineseTranslation(source, translated) {
-  const normalizedSource = String(source || "").trim().toLowerCase();
-  const normalizedTranslated = String(translated || "").trim().toLowerCase();
-  return (
-    hasChineseText(translated) &&
-    normalizedTranslated &&
-    normalizedTranslated !== normalizedSource
-  );
-}
-
-async function translateToChinese(text, force = false) {
-  const sourceText = String(text || "").replace(/\s+/g, " ").trim().slice(0, 500);
-  if (!sourceText) {
-    return { sourceText: "", translatedText: "", provider: "", status: "empty" };
-  }
-  if (hasChineseText(sourceText)) {
-    return {
-      sourceText,
-      translatedText: sourceText,
-      provider: "input",
-      status: "already-chinese"
-    };
-  }
-
-  const cacheName = `translation-en-zh-${hashKey(sourceText)}.json`;
-  if (!force) {
-    const cached = await readCache(cacheName, TRANSLATION_TTL);
-    if (cached) return cached;
-  }
-
-  const params = new URLSearchParams({
-    q: sourceText,
-    langpair: "en|zh-CN"
-  });
-  const response = await fetchWithTimeout(
-    `https://api.mymemory.translated.net/get?${params.toString()}`,
-    {
-      timeoutMs: 20000,
-      headers: {
-        "User-Agent": "earnings-radar/0.1",
-        Accept: "application/json, text/plain, */*"
-      }
-    }
-  );
-  const payload = await response.json();
-  const translatedText = String(payload?.responseData?.translatedText || "").trim();
-  const result = {
-    sourceText,
-    translatedText,
-    provider: "MyMemory",
-    match: payload?.responseData?.match ?? null,
-    status: isUsefulChineseTranslation(sourceText, translatedText) ? "ok" : "unchanged"
-  };
-  await writeCache(cacheName, result);
-  return result;
-}
-
 function toDateOnly(date) {
   return date.toISOString().slice(0, 10);
 }
@@ -442,13 +348,6 @@ function cikPlain(cik) {
 
 function normalizeTicker(ticker) {
   return ticker.toUpperCase().replace(".", "-");
-}
-
-function clampNumber(value, fallback, min, max) {
-  if (value == null || value === "") return fallback;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.min(max, Math.max(min, Math.floor(number)));
 }
 
 function escapeRegExp(value) {
@@ -900,13 +799,6 @@ function contextAround(text, index, length) {
   const start = Math.max(0, index - 130);
   const end = Math.min(text.length, index + length + 190);
   return text.slice(start, end).replace(/\s+/g, " ").trim();
-}
-
-function normalizeSignalText(text) {
-  return String(text || "")
-    .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function customSignalPatterns(customKeywordRules = []) {
@@ -7061,14 +6953,6 @@ async function getResearchAnalysis(input = {}, force = false) {
   return payload;
 }
 
-async function getChineseTranslation(text, force = false) {
-  const translation = await translateToChinese(text, force);
-  return {
-    generatedAt: new Date().toISOString(),
-    ...translation
-  };
-}
-
 function emitProgress(progress, stage, message, detail = {}) {
   if (typeof progress === "function") progress({ stage, message, detail });
 }
@@ -8980,7 +8864,6 @@ module.exports = {
   getAshareCalendar,
   getCompanyProfiles,
   getAshareCompanyProfiles,
-  getChineseTranslation,
   getFinancials,
   getFinancialLlmAnalysis,
   getResearchAnalysis,

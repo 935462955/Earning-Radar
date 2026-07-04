@@ -1,4 +1,4 @@
-const { getChineseTranslation } = require("../../legacy/services");
+const { getChineseTranslation } = require("./service");
 
 module.exports = {
   getChineseTranslation

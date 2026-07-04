@@ -8,7 +8,7 @@ This project is being refactored in small, verifiable steps. The current split k
 - `src/config/runtime.js`: owns root paths, cache/public directories, `PORT`, and `SEC_USER_AGENT`.
 - `src/config/ai.js`: reads optional local AI provider and analysis-context config files.
 - `src/config/serviceSettings.js`: centralizes cache TTLs, ranking scan limits, research limits, and API pacing settings.
-- `src/clients/*`: data-source clients for SEC, Nasdaq, Eastmoney, and public web/FRED/DuckDuckGo access.
+- `src/clients/*`: data-source clients for SEC, Nasdaq, Eastmoney, PDF, and public web/FRED/DuckDuckGo access.
 - `src/http/routes.js`: owns API route mapping only.
 - `src/http/responses.js`: JSON responses, request body parsing, and SSE wire formatting.
 - `src/http/static.js`: static file serving and extension content types.
@@ -28,7 +28,7 @@ This project is being refactored in small, verifiable steps. The current split k
 | Financial statements | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancials`, `getUsFinancials`, `getAshareFinancials` | `src/features/financials/` |
 | Financial AI analysis | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancialLlmAnalysis` and evidence/context helpers | `src/features/analysis/` |
 | Research radar | `src/features/research/index.js` | `src/legacy/services.js` `getResearchAnalysis` | `src/features/research/` |
-| Translation | `src/features/translation/index.js` | `src/legacy/services.js` `getChineseTranslation` | `src/features/translation/` |
+| Translation | `src/features/translation/index.js` | `src/features/translation/service.js` | `src/features/translation/` |
 | Status | `src/features/status/index.js` | `src/config/runtime.js` + `src/features/universe/index.js` | `src/features/status/` |
 | Universe config | `src/features/universe/index.js` | `config/universe.json` via `src/core/jsonFile.js` | `src/features/universe/` |
 
@@ -39,12 +39,15 @@ This project is being refactored in small, verifiable steps. The current split k
 - `src/core/httpClient.js`: `fetch` wrapper with timeout and a small async delay helper.
 - `src/core/async.js`: small async control-flow helpers, currently bounded parallel `mapLimit`.
 - `src/core/htmlText.js`: HTML entity decoding and HTML-fragment to plain-text cleanup.
+- `src/core/number.js`: numeric coercion/clamping helpers shared by route option parsing and clients.
+- `src/core/text.js`: shared text normalization used by signal scanning and PDF extraction.
 
 ## Backend Data Clients
 
 - `src/clients/sec.js`: SEC request pacing plus cached JSON/text retrieval.
 - `src/clients/nasdaq.js`: Nasdaq calendar/profile JSON fetch and cache wrapper.
 - `src/clients/eastmoney.js`: Eastmoney headers, API URL builders, cached JSON retrieval, and paged report loading.
+- `src/clients/pdf.js`: cached PDF text extraction with page limits.
 - `src/clients/web.js`: public text fetch cache, FRED CSV parsing, DuckDuckGo Lite parsing, and search-result flattening.
 
 ## API Routes
