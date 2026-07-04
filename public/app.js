@@ -1,392 +1,46 @@
 import { fetchJson } from "./js/core/api.js";
 import { $, escapeHtml, setStatus } from "./js/core/dom.js";
-import { formatDateTime, pct, pctPoint, signedPct } from "./js/core/format.js";
+import { formatDateTime, pct, pctPoint } from "./js/core/format.js";
+import {
+  calendarEndpoint,
+  companyProfilesEndpoint,
+  currentMarket,
+  financialsUrl,
+  isAshareMarket,
+  rankingEndpoint,
+  rankingStreamEndpoint
+} from "./js/core/market.js";
 import { state } from "./js/core/state.js";
-
-const LOCAL_RANKING_CACHE_VERSION = 3;
-const LOCAL_RANKING_CACHE_PREFIX = "earningsRadar.rankingPayload";
-
-function currentMarket() {
-  return document.body.dataset.market || "us";
-}
-
-function isAshareMarket() {
-  return currentMarket() === "cn";
-}
-
-function rankingEndpoint() {
-  return isAshareMarket() ? "/api/ashare-rankings" : "/api/rankings";
-}
-
-function rankingStreamEndpoint() {
-  return isAshareMarket() ? "/api/ashare-rankings/stream" : "/api/rankings/stream";
-}
-
-function calendarEndpoint() {
-  return isAshareMarket() ? "/api/ashare-calendar" : "/api/calendar";
-}
-
-function companyProfilesEndpoint() {
-  return isAshareMarket() ? "/api/ashare-company-profiles" : "/api/company-profiles";
-}
-
-function financialsUrl(symbol, market = currentMarket(), name = "") {
-  const params = new URLSearchParams({
-    market,
-    symbol: symbol || ""
-  });
-  if (name) params.set("name", name);
-  return `/financials.html?${params.toString()}`;
-}
-
-function progressStageLabel(stage) {
-  return (
-    {
-      start: "开始",
-      cache: "缓存",
-      universe: "股票池",
-      calendar: "财报日历",
-      "ashare-filings": "A股财报",
-      "ashare-forecasts": "业绩预告",
-      "ashare-quotes": "A股行情",
-      "ashare-score": "A股评分",
-      "ashare-notices": "A股公告",
-      ticker: "CIK 匹配",
-      frames: "SEC 指标",
-      score: "评分",
-      filings: "财报补全",
-      text: "文本解析",
-      "next-earnings": "下次财报",
-      "price-reaction": "公告后验证",
-      diagnostics: "异常整理",
-      "focused-analysis": "指定公司",
-      fallback: "普通请求",
-      error: "错误",
-      complete: "完成"
-    }[stage] || stage || "进度"
-  );
-}
-
-function closeRankingProgressStream() {
-  if (!state.rankingEventSource) return;
-  state.rankingEventSource.close();
-  state.rankingEventSource = null;
-}
-
-function resetRankingProgress(message = "准备开始") {
-  state.rankingProgressLog = [];
-  const panel = $("#ranking-progress");
-  if (!panel) return;
-  panel.hidden = false;
-  $("#ranking-progress-stage").textContent = "准备";
-  $("#ranking-progress-elapsed").textContent = "0.0 秒";
-  $("#ranking-progress-message").textContent = message;
-  $("#ranking-progress-log").innerHTML = "";
-}
-
-function hideRankingProgress() {
-  const panel = $("#ranking-progress");
-  if (panel) panel.hidden = true;
-}
-
-function updateRankingProgress(progress) {
-  const panel = $("#ranking-progress");
-  if (!panel) return;
-  panel.hidden = false;
-  const label = progressStageLabel(progress.stage);
-  const elapsed = Number(progress.elapsedMs || 0) / 1000;
-  $("#ranking-progress-stage").textContent = label;
-  $("#ranking-progress-elapsed").textContent = `${elapsed.toFixed(1)} 秒`;
-  $("#ranking-progress-message").textContent = progress.message || "";
-  const entry = `${elapsed.toFixed(1)}s · ${label} · ${progress.message || ""}`;
-  if (entry.trim()) {
-    const last = state.rankingProgressLog[state.rankingProgressLog.length - 1];
-    if (last !== entry) state.rankingProgressLog.push(entry);
-    state.rankingProgressLog = state.rankingProgressLog.slice(-8);
-    $("#ranking-progress-log").innerHTML = state.rankingProgressLog
-      .map((item) => `<li>${escapeHtml(item)}</li>`)
-      .join("");
-  }
-}
-
-function hashText(value) {
-  let hash = 2166136261;
-  const text = String(value || "");
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-
-function localRankingCacheKeys(query) {
-  const base = `${LOCAL_RANKING_CACHE_PREFIX}.v${LOCAL_RANKING_CACHE_VERSION}.${currentMarket()}`;
-  return {
-    exact: `${base}.${hashText(query)}`,
-    latest: `${base}.latest`
-  };
-}
-
-function parseLocalRankingEnvelope(raw) {
-  if (!raw) return null;
-  try {
-    const envelope = JSON.parse(raw);
-    if (envelope.version !== LOCAL_RANKING_CACHE_VERSION) return null;
-    if (envelope.market !== currentMarket()) return null;
-    if (!envelope.payload?.rows || !envelope.payload?.totals) return null;
-    return envelope;
-  } catch {
-    return null;
-  }
-}
-
-function localPayloadFromEnvelope(envelope, query) {
-  return {
-    ...envelope.payload,
-    cache: "local",
-    localSavedAt: envelope.savedAt,
-    localCacheMatch: envelope.query === query ? "exact" : "latest"
-  };
-}
-
-function readLocalRankingCache(query) {
-  try {
-    const keys = localRankingCacheKeys(query);
-    const exact = parseLocalRankingEnvelope(localStorage.getItem(keys.exact));
-    if (exact) return localPayloadFromEnvelope(exact, query);
-    const latest = parseLocalRankingEnvelope(localStorage.getItem(keys.latest));
-    if (latest) return localPayloadFromEnvelope(latest, query);
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function pruneLocalRankingCaches() {
-  try {
-    Object.keys(localStorage)
-      .filter((key) => key.startsWith(`${LOCAL_RANKING_CACHE_PREFIX}.`))
-      .forEach((key) => localStorage.removeItem(key));
-  } catch {
-    // Ignore storage failures; the live request result can still render normally.
-  }
-}
-
-function writeLocalRankingCache(payload, query) {
-  if (!payload?.rows || !payload?.totals) return;
-  const cleanPayload = { ...payload };
-  delete cleanPayload.localSavedAt;
-  delete cleanPayload.localCacheMatch;
-  const envelope = {
-    version: LOCAL_RANKING_CACHE_VERSION,
-    market: currentMarket(),
-    query,
-    savedAt: new Date().toISOString(),
-    payload: cleanPayload
-  };
-  const body = JSON.stringify(envelope);
-  const keys = localRankingCacheKeys(query);
-  try {
-    localStorage.setItem(keys.exact, body);
-    localStorage.setItem(keys.latest, body);
-  } catch {
-    pruneLocalRankingCaches();
-    try {
-      localStorage.setItem(keys.exact, body);
-      localStorage.setItem(keys.latest, body);
-    } catch {
-      // Local cache is best-effort; keep the freshly rendered data even if persistence fails.
-    }
-  }
-}
-
-function rankingCacheLabel(cache) {
-  if (cache === "fresh") return "已刷新";
-  if (cache === "local") return "本地缓存";
-  return "缓存";
-}
-
-function metricGrowthCell(metric) {
-  if (!metric) return "--";
-  if (metric.turnaround) return '<span class="good">扭亏</span>';
-  const value = metric.growthPct;
-  if (value == null) return "--";
-  const cls = value >= 0.25 ? "good" : value < 0 ? "bad" : "";
-  return `<span class="${cls}">${pct(value)}</span>`;
-}
-
-function metricQoqLine(metric) {
-  if (!metric) return '<div class="muted">环比 --</div>';
-  if (metric.qoqTurnaround) return '<div class="muted">环比 <span class="good">扭亏</span></div>';
-  const value = metric.qoqPct;
-  if (value == null) return '<div class="muted">环比 --</div>';
-  const cls = value >= 0.1 ? "good" : value < 0 ? "bad" : "";
-  const title = metric.qoqSource ? ` title="${escapeHtml(metric.qoqSource)}"` : "";
-  return `<div class="muted"${title}>环比 <span class="${cls}">${pct(value)}</span></div>`;
-}
-
-function signalChips(signals) {
-  if (!signals?.length) return '<span class="muted">--</span>';
-  return signals
-    .slice(0, 4)
-    .map((signal) => {
-      const hit = signal.hits?.[0];
-      const title = hit ? `${hit.form} ${hit.filingDate}: ${hit.context}` : signal.label;
-      return `<a class="signal-chip" title="${escapeHtml(title)}" href="${escapeHtml(
-        hit?.url || "#"
-      )}" target="_blank" rel="noreferrer">${escapeHtml(signal.label)}</a>`;
-    })
-    .join("");
-}
-
-function customFindingChips(findings) {
-  if (!findings?.length) return "";
-  return findings
-    .map(
-      (finding) =>
-        `<span class="custom-chip" title="${escapeHtml(finding.value || "")}">${escapeHtml(
-          finding.label
-        )}</span>`
-    )
-    .join("");
-}
-
-function rowSignalChips(row) {
-  const custom = customFindingChips(row.customFindings);
-  const defaultSignals = signalChips(row.signals);
-  if (custom && defaultSignals.includes("muted")) return custom;
-  return `${custom}${defaultSignals}`;
-}
-
-function usStockSymbol(symbol) {
-  return String(symbol || "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9.-]/g, "");
-}
-
-function domesticUsStockLinks(symbol) {
-  const safeSymbol = encodeURIComponent(usStockSymbol(symbol));
-  return [
-    { label: "东财", url: `https://quote.eastmoney.com/us/${safeSymbol}.html` },
-    { label: "雪球", url: `https://xueqiu.com/S/${safeSymbol}` },
-    { label: "新浪", url: `https://stock.finance.sina.com.cn/usstock/quotes/${safeSymbol}.html` }
-  ];
-}
-
-function primaryStockUrl(item, market = currentMarket()) {
-  if (market === "us") return domesticUsStockLinks(item.symbol)[0].url;
-  return item.stockUrl || "#";
-}
-
-function stockLinksHtml(item) {
-  const links = currentMarket() === "us"
-    ? domesticUsStockLinks(item.symbol)
-    : item.stockLinks?.length
-    ? item.stockLinks
-    : item.stockUrl
-      ? [{ label: "股票页", url: item.stockUrl }]
-      : [];
-  return links
-    .filter((link) => link.url)
-    .map(
-      (link) =>
-        `<a href="${escapeHtml(link.url)}" target="_blank" rel="noreferrer">${escapeHtml(
-          link.label || "股票页"
-        )}</a>`
-    )
-    .join("");
-}
-
-function nextEarningsCell(nextEarnings) {
-  if (!nextEarnings?.date) {
-    const note = nextEarnings?.note || "暂未找到下一次财报日期";
-    const label = nextEarnings?.label || "";
-    return `<div class="next-earnings-cell missing" title="${escapeHtml(note)}">
-      <span>未公布</span>
-      ${label ? `<small>${escapeHtml(label)}</small>` : ""}
-    </div>`;
-  }
-  const details = [
-    nextEarnings.label || "",
-    nextEarnings.time || "",
-    nextEarnings.epsForecast ? `EPS ${nextEarnings.epsForecast}` : ""
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const titleParts = [
-    nextEarnings.source || "",
-    nextEarnings.firstAppointmentDate ? `首次预约 ${nextEarnings.firstAppointmentDate}` : "",
-    nextEarnings.actualPublishDate ? `实际披露 ${nextEarnings.actualPublishDate}` : ""
-  ].filter(Boolean);
-  return `<div class="next-earnings-cell" title="${escapeHtml(titleParts.join("；"))}">
-    <strong>${escapeHtml(nextEarnings.date)}</strong>
-    <small>${escapeHtml(details || nextEarnings.reportDate || "")}</small>
-  </div>`;
-}
-
-function reactionTone(reaction) {
-  if (!reaction || reaction.status === "missing" || reaction.status === "error") return "missing";
-  if (reaction.status === "pending") return "pending";
-  const pctValue = reaction.post20?.pct ?? reaction.post5?.pct ?? reaction.postLatest?.pct;
-  if (pctValue == null) return "pending";
-  if (pctValue <= -0.05) return "bad";
-  if (pctValue >= 0.05) return "good";
-  return "neutral";
-}
-
-function announcementReactionCell(reaction) {
-  if (!reaction) return '<span class="muted">--</span>';
-  const postLabel = reaction.post20
-    ? `T+20 ${signedPct(reaction.post20.pct)}`
-    : reaction.post5
-      ? `T+5 ${signedPct(reaction.post5.pct)}`
-      : reaction.postLatest
-        ? `最新 ${signedPct(reaction.postLatest.pct)}`
-        : "等待交易";
-  const title = [
-    reaction.source || "",
-    reaction.baseTiming ? `${reaction.baseTiming} ${reaction.baseDate || ""}` : "",
-    reaction.pre20 ? `前20交易日 ${signedPct(reaction.pre20.pct)} (${reaction.pre20.fromDate}→${reaction.pre20.toDate})` : "",
-    reaction.post5 ? `T+5 ${signedPct(reaction.post5.pct)} (${reaction.post5.fromDate}→${reaction.post5.toDate})` : "",
-    reaction.post20 ? `T+20 ${signedPct(reaction.post20.pct)} (${reaction.post20.fromDate}→${reaction.post20.toDate})` : "",
-    reaction.note || ""
-  ]
-    .filter(Boolean)
-    .join("；");
-  return `<div class="reaction-cell ${reactionTone(reaction)}" title="${escapeHtml(title)}">
-    <strong>${escapeHtml(reaction.conclusion || "--")}</strong>
-    <small>前20 ${signedPct(reaction.pre20?.pct)} / ${escapeHtml(postLabel)}</small>
-    <small>${escapeHtml(reaction.baseDate ? `基准 ${reaction.baseDate}` : reaction.eventDate || "")}</small>
-  </div>`;
-}
-
-function previewTone(preview) {
-  if (!preview || preview.status !== "ok") return "missing";
-  if (preview.tone) return preview.tone;
-  if ((preview.confirmScore || 0) - (preview.riskScore || 0) >= 20) return "good";
-  if ((preview.riskScore || 0) - (preview.confirmScore || 0) >= 20) return "bad";
-  return "neutral";
-}
-
-function announcementPreviewCell(preview) {
-  if (!preview) return '<span class="muted">--</span>';
-  const title = [
-    preview.source || "",
-    preview.note || "",
-    preview.pre20 ? `前20交易日 ${signedPct(preview.pre20.pct)} (${preview.pre20.fromDate}→${preview.pre20.toDate})` : "",
-    preview.pre60 ? `前60交易日 ${signedPct(preview.pre60.pct)} (${preview.pre60.fromDate}→${preview.pre60.toDate})` : "",
-    preview.confirmReasons?.length ? `确认因素：${preview.confirmReasons.join("；")}` : "",
-    preview.riskReasons?.length ? `兑现风险：${preview.riskReasons.join("；")}` : ""
-  ]
-    .filter(Boolean)
-    .join("；");
-  const reasonText = preview.reasons?.length ? preview.reasons.slice(0, 2).join(" / ") : preview.note || "";
-  return `<div class="reaction-cell preview-cell ${previewTone(preview)}" title="${escapeHtml(title)}">
-    <strong>${escapeHtml(preview.conclusion || "--")}</strong>
-    <small>确认 ${escapeHtml(preview.confirmScore ?? "--")} / 风险 ${escapeHtml(preview.riskScore ?? "--")}</small>
-    <small>${escapeHtml(reasonText)}</small>
-  </div>`;
-}
+import { primaryStockUrl, stockLinksHtml } from "./js/core/stockLinks.js";
+import {
+  businessExpansionKey,
+  collapsedBusinessText,
+  currentMonth,
+  formatMarketCap,
+  hasChineseText,
+  isMegaCap,
+  profileForEvent,
+  shiftMonth,
+  timeLabel,
+  translationKey
+} from "./js/pages/calendar/helpers.js";
+import { rankingCacheLabel, readLocalRankingCache, writeLocalRankingCache } from "./js/pages/ranking/cache.js";
+import {
+  announcementPreviewCell,
+  announcementReactionCell,
+  metricGrowthCell,
+  metricQoqLine,
+  nextEarningsCell,
+  rowSignalChips
+} from "./js/pages/ranking/cells.js";
+import {
+  closeRankingProgressStream,
+  hideRankingProgress,
+  progressStageLabel,
+  resetRankingProgress,
+  updateRankingProgress
+} from "./js/pages/ranking/progress.js";
+import { persistAnalysisOptions, rankingQuery, restoreAnalysisOptions } from "./js/pages/ranking/options.js";
 
 function normalizeSearchText(value) {
   return String(value || "")
@@ -467,69 +121,6 @@ function scheduleFocusAutoSearch() {
     state.focusAutoSearchValue = normalizedFocus;
     void loadRanking(false);
   }, 700);
-}
-
-function readAnalysisOptions() {
-  return {
-    limit: Math.min(500, Math.max(1, Number($("#analysis-limit")?.value || 100))),
-    reuse: $("#reuse-analysis")?.checked !== false,
-    cashFlow: $("#include-cash-flow")?.checked === true,
-    cashFlowThreshold: Math.min(500, Math.max(0, Number($("#cash-flow-threshold")?.value || 25))),
-    focusCompanies: $("#focus-companies")?.value?.trim() || "",
-    keywords: $("#custom-keywords")?.value?.trim() || ""
-  };
-}
-
-function analysisOptionsStorageKey() {
-  return `earningsRadar.analysisOptions.${currentMarket()}`;
-}
-
-function persistAnalysisOptions() {
-  const options = readAnalysisOptions();
-  localStorage.setItem(analysisOptionsStorageKey(), JSON.stringify(options));
-}
-
-function restoreAnalysisOptions() {
-  try {
-    const options = JSON.parse(
-      localStorage.getItem(analysisOptionsStorageKey()) ||
-        localStorage.getItem("earningsRadar.analysisOptions") ||
-        "{}"
-    );
-    if (options.limit && $("#analysis-limit")) $("#analysis-limit").value = options.limit;
-    if (typeof options.reuse === "boolean" && $("#reuse-analysis")) {
-      $("#reuse-analysis").checked = options.reuse;
-    }
-    if (typeof options.cashFlow === "boolean" && $("#include-cash-flow")) {
-      $("#include-cash-flow").checked = options.cashFlow;
-    }
-    if (options.cashFlowThreshold != null && $("#cash-flow-threshold")) {
-      $("#cash-flow-threshold").value = options.cashFlowThreshold;
-    }
-    if (options.focusCompanies != null && $("#focus-companies")) {
-      $("#focus-companies").value = options.focusCompanies;
-    }
-    if (options.keywords != null && $("#custom-keywords")) {
-      $("#custom-keywords").value = options.keywords;
-    }
-  } catch {
-    localStorage.removeItem(analysisOptionsStorageKey());
-  }
-}
-
-function rankingQuery(force = false) {
-  const options = readAnalysisOptions();
-  const params = new URLSearchParams();
-  if (force) params.set("force", "1");
-  params.set("limit", String(options.limit));
-  params.set("reuse", options.reuse ? "1" : "0");
-  if (options.cashFlow) {
-    params.set("cashFlow", "1");
-    params.set("cashFlowThreshold", String(options.cashFlowThreshold));
-  }
-  if (options.focusCompanies) params.set("focus", options.focusCompanies);
-  if (options.keywords) params.set("keywords", options.keywords);
-  return params.toString();
 }
 
 function compactList(items, limit = 30) {
@@ -993,78 +584,6 @@ async function loadRanking(force = false) {
     if (requestId !== state.rankingRequestId) return;
     setLoading(false);
   }
-}
-
-function currentMonth() {
-  return new Date().toISOString().slice(0, 7);
-}
-
-function shiftMonth(month, delta) {
-  const [year, monthIndex] = month.split("-").map(Number);
-  const date = new Date(Date.UTC(year, monthIndex - 1 + delta, 1));
-  return date.toISOString().slice(0, 7);
-}
-
-function timeLabel(value) {
-  return (
-    {
-      "time-pre-market": "盘前",
-      "time-after-hours": "盘后",
-      "time-during-market": "盘中",
-      "time-not-supplied": "待定"
-    }[value] || value || "待定"
-  );
-}
-
-function formatMarketCap(value, currency = "$") {
-  if (!value || value === "N/A") return "--";
-  const numeric = marketCapNumber(value);
-  if (!Number.isFinite(numeric) || numeric <= 0) return value;
-  if (numeric >= 1e12) return `${currency}${(numeric / 1e12).toFixed(2)}T`;
-  if (numeric >= 1e9) return `${currency}${(numeric / 1e9).toFixed(1)}B`;
-  if (numeric >= 1e6) return `${currency}${(numeric / 1e6).toFixed(1)}M`;
-  return `${currency}${numeric.toLocaleString("en-US")}`;
-}
-
-function marketCapNumber(value) {
-  if (!value || value === "N/A") return null;
-  const numeric = Number(String(value).replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-function isMegaCap(item) {
-  return (marketCapNumber(item?.marketCap) || 0) >= 100_000_000_000;
-}
-
-function profileForEvent(item) {
-  return state.companyProfiles[item.symbol] || {};
-}
-
-function hasChineseText(value) {
-  return /[\u3400-\u9fff]/.test(String(value || ""));
-}
-
-function translationKey(symbol, text) {
-  return `${symbol}:${text}`;
-}
-
-function stringHash(value) {
-  let hash = 0;
-  const text = String(value || "");
-  for (let index = 0; index < text.length; index += 1) {
-    hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
-  }
-  return hash.toString(36);
-}
-
-function businessExpansionKey(symbol, text) {
-  return `${symbol}:${stringHash(text)}`;
-}
-
-function collapsedBusinessText(text, expanded, maxLength = 170) {
-  const normalized = String(text || "").replace(/\s+/g, " ").trim();
-  if (expanded || normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength).trim()}...`;
 }
 
 async function translateBusinessDescription(date, item) {
