@@ -1,6 +1,6 @@
 const http = require("node:http");
 
-const { PORT } = require("./src/legacy/services");
+const { PORT } = require("./src/config/runtime");
 const { route } = require("./src/http/routes");
 
 const server = http.createServer(route);

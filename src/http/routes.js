@@ -1,254 +1,123 @@
-const fs = require("node:fs/promises");
-const path = require("node:path");
 const { URL } = require("node:url");
 
-const {
-  PORT,
-  SEC_USER_AGENT,
-  parseRankingOptions,
-  getRankings,
-  getAshareRankings,
-  getCalendar,
-  getAshareCalendar,
-  getCompanyProfiles,
-  getAshareCompanyProfiles,
-  getChineseTranslation,
-  getFinancials,
-  getFinancialLlmAnalysis,
-  getResearchAnalysis,
-  loadUniverse
-} = require("../legacy/services");
+const { getUsRankings, getAshareRankings, parseRankingOptions } = require("../features/ranking");
+const { getUsCalendar, getAshareCalendar } = require("../features/calendar");
+const { getUsCompanyProfiles, getAshareCompanyProfiles } = require("../features/companyProfiles");
+const { getFinancials, getFinancialAnalysis } = require("../features/financials");
+const { getResearchAnalysis } = require("../features/research");
+const { getChineseTranslation } = require("../features/translation");
+const { getStatus } = require("../features/status");
+const { readRequestJson, sendJson } = require("./responses");
+const { streamRankingResponse } = require("./rankingStream");
+const { serveStatic } = require("./static");
 
-const ROOT = path.resolve(__dirname, "../..");
-const PUBLIC_DIR = path.join(ROOT, "public");
-
-function sendJson(res, status, payload) {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store"
-  });
-  res.end(body);
+function forceRefresh(searchParams) {
+  return searchParams.get("force") === "1";
 }
 
-function readRequestBody(req, maxBytes = 2 * 1024 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    req.on("data", (chunk) => {
-      total += chunk.length;
-      if (total > maxBytes) {
-        reject(new Error(`请求体过大，最大 ${(maxBytes / 1024 / 1024).toFixed(1)}MB`));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
-  });
+function marketFromParams(searchParams) {
+  return searchParams.get("market") === "cn" ? "cn" : "us";
 }
 
-async function readRequestJson(req, maxBytes) {
-  const body = await readRequestBody(req, maxBytes);
-  if (!body.trim()) return {};
-  return JSON.parse(body);
-}
-
-function sendSse(res, event, payload) {
-  res.write(`event: ${event}\n`);
-  res.write(`data: ${JSON.stringify(payload)}\n\n`);
-}
-
-async function streamRankingResponse(req, res, requestUrl, market) {
-  res.writeHead(200, {
-    "Content-Type": "text/event-stream; charset=utf-8",
-    "Cache-Control": "no-cache, no-transform",
-    Connection: "keep-alive",
-    "X-Accel-Buffering": "no"
-  });
-  const startedAt = Date.now();
-  let closed = false;
-  req.on("close", () => {
-    closed = true;
-  });
-  const progress = ({ stage, message, detail = {} }) => {
-    if (closed) return;
-    sendSse(res, "progress", {
-      stage,
-      message,
-      detail,
-      elapsedMs: Date.now() - startedAt,
-      at: new Date().toISOString()
-    });
+function researchInputFromRequest(body, searchParams) {
+  return {
+    urls: body.urls || searchParams.get("urls") || "",
+    text: body.text || searchParams.get("text") || "",
+    focus: body.focus || searchParams.get("focus") || "",
+    autoDiscover:
+      body.autoDiscover === true ||
+      body.autoDiscover === 1 ||
+      searchParams.get("autoDiscover") === "1" ||
+      searchParams.get("autoDiscover") === "true"
   };
-  try {
-    const force = requestUrl.searchParams.get("force") === "1";
-    const options = parseRankingOptions(requestUrl.searchParams);
-    progress({
-      stage: "start",
-      message: force ? "开始强制刷新排名数据" : "开始读取排名数据"
-    });
-    const payload =
-      market === "cn"
-        ? await getAshareRankings(force, options, progress)
-        : await getRankings(force, options, progress);
-    progress({
-      stage: "complete",
-      message: `完成：${payload.totals?.ranked || 0} 家入榜`
-    });
-    if (!closed) sendSse(res, "result", payload);
-  } catch (error) {
-    if (!closed) {
-      sendSse(res, "ranking-error", {
-        error: error.message,
-        elapsedMs: Date.now() - startedAt
-      });
-    }
-  } finally {
-    if (!closed) res.end();
-  }
-}
-
-function contentType(filePath) {
-  const ext = path.extname(filePath);
-  return (
-    {
-      ".html": "text/html; charset=utf-8",
-      ".css": "text/css; charset=utf-8",
-      ".js": "application/javascript; charset=utf-8",
-      ".json": "application/json; charset=utf-8",
-      ".svg": "image/svg+xml"
-    }[ext] || "application/octet-stream"
-  );
-}
-
-function isPublicFilePath(filePath) {
-  const relative = path.relative(PUBLIC_DIR, filePath);
-  return relative && !relative.startsWith("..") && !path.isAbsolute(relative);
-}
-
-async function serveStatic(req, res, pathname) {
-  let filePath = pathname === "/" ? "/index.html" : pathname;
-  if (filePath === "/ranking") filePath = "/index.html";
-  if (filePath === "/calendar") filePath = "/calendar.html";
-  if (filePath === "/ashare") filePath = "/ashare.html";
-  if (filePath === "/ashare-calendar") filePath = "/ashare-calendar.html";
-  if (filePath === "/financials") filePath = "/financials.html";
-  if (filePath === "/research") filePath = "/research.html";
-  const resolved = path.normalize(path.join(PUBLIC_DIR, filePath));
-  if (!isPublicFilePath(resolved)) {
-    sendJson(res, 403, { error: "Forbidden" });
-    return;
-  }
-  try {
-    const body = await fs.readFile(resolved);
-    res.writeHead(200, {
-      "Content-Type": contentType(resolved),
-      "Cache-Control": "no-cache"
-    });
-    res.end(body);
-  } catch {
-    sendJson(res, 404, { error: "Not found" });
-  }
 }
 
 async function route(req, res) {
   const requestUrl = new URL(req.url, `http://${req.headers.host}`);
+  const { pathname, searchParams } = requestUrl;
+
   try {
-    if (requestUrl.pathname === "/api/rankings/stream") {
+    if (pathname === "/api/rankings/stream") {
       await streamRankingResponse(req, res, requestUrl, "us");
       return;
     }
-    if (requestUrl.pathname === "/api/ashare-rankings/stream") {
+    if (pathname === "/api/ashare-rankings/stream") {
       await streamRankingResponse(req, res, requestUrl, "cn");
       return;
     }
-    if (requestUrl.pathname === "/api/rankings") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const options = parseRankingOptions(requestUrl.searchParams);
-      sendJson(res, 200, await getRankings(force, options));
+    if (pathname === "/api/rankings") {
+      const options = parseRankingOptions(searchParams);
+      sendJson(res, 200, await getUsRankings(forceRefresh(searchParams), options));
       return;
     }
-    if (requestUrl.pathname === "/api/ashare-rankings") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const options = parseRankingOptions(requestUrl.searchParams);
-      sendJson(res, 200, await getAshareRankings(force, options));
+    if (pathname === "/api/ashare-rankings") {
+      const options = parseRankingOptions(searchParams);
+      sendJson(res, 200, await getAshareRankings(forceRefresh(searchParams), options));
       return;
     }
-    if (requestUrl.pathname === "/api/calendar") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const month = requestUrl.searchParams.get("month");
-      sendJson(res, 200, await getCalendar(month, force));
+    if (pathname === "/api/calendar") {
+      sendJson(res, 200, await getUsCalendar(searchParams.get("month"), forceRefresh(searchParams)));
       return;
     }
-    if (requestUrl.pathname === "/api/ashare-calendar") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const month = requestUrl.searchParams.get("month");
-      sendJson(res, 200, await getAshareCalendar(month, force));
+    if (pathname === "/api/ashare-calendar") {
+      sendJson(res, 200, await getAshareCalendar(searchParams.get("month"), forceRefresh(searchParams)));
       return;
     }
-    if (requestUrl.pathname === "/api/company-profiles") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const symbols = requestUrl.searchParams.get("symbols") || "";
-      sendJson(res, 200, await getCompanyProfiles(symbols, force));
+    if (pathname === "/api/company-profiles") {
+      sendJson(
+        res,
+        200,
+        await getUsCompanyProfiles(searchParams.get("symbols") || "", forceRefresh(searchParams))
+      );
       return;
     }
-    if (requestUrl.pathname === "/api/ashare-company-profiles") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const symbols = requestUrl.searchParams.get("symbols") || "";
-      sendJson(res, 200, await getAshareCompanyProfiles(symbols, force));
+    if (pathname === "/api/ashare-company-profiles") {
+      sendJson(
+        res,
+        200,
+        await getAshareCompanyProfiles(searchParams.get("symbols") || "", forceRefresh(searchParams))
+      );
       return;
     }
-    if (requestUrl.pathname === "/api/translate") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const text = requestUrl.searchParams.get("text") || "";
-      sendJson(res, 200, await getChineseTranslation(text, force));
+    if (pathname === "/api/translate") {
+      sendJson(res, 200, await getChineseTranslation(searchParams.get("text") || "", forceRefresh(searchParams)));
       return;
     }
-    if (requestUrl.pathname === "/api/financials") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const market = requestUrl.searchParams.get("market") === "cn" ? "cn" : "us";
-      const symbol = requestUrl.searchParams.get("symbol") || "";
-      sendJson(res, 200, await getFinancials(market, symbol, force));
+    if (pathname === "/api/financials") {
+      sendJson(
+        res,
+        200,
+        await getFinancials(marketFromParams(searchParams), searchParams.get("symbol") || "", forceRefresh(searchParams))
+      );
       return;
     }
-    if (requestUrl.pathname === "/api/financials/analyze") {
-      const force = requestUrl.searchParams.get("force") === "1";
-      const cacheOnly = requestUrl.searchParams.get("cacheOnly") === "1";
-      const market = requestUrl.searchParams.get("market") === "cn" ? "cn" : "us";
-      const symbol = requestUrl.searchParams.get("symbol") || "";
-      sendJson(res, 200, await getFinancialLlmAnalysis(market, symbol, force, { cacheOnly }));
+    if (pathname === "/api/financials/analyze") {
+      sendJson(
+        res,
+        200,
+        await getFinancialAnalysis(
+          marketFromParams(searchParams),
+          searchParams.get("symbol") || "",
+          forceRefresh(searchParams),
+          { cacheOnly: searchParams.get("cacheOnly") === "1" }
+        )
+      );
       return;
     }
-    if (requestUrl.pathname === "/api/research/analyze") {
-      const force = requestUrl.searchParams.get("force") === "1";
+    if (pathname === "/api/research/analyze") {
       const body = req.method === "POST" ? await readRequestJson(req, 2 * 1024 * 1024) : {};
-      const input = {
-        urls: body.urls || requestUrl.searchParams.get("urls") || "",
-        text: body.text || requestUrl.searchParams.get("text") || "",
-        focus: body.focus || requestUrl.searchParams.get("focus") || "",
-        autoDiscover:
-          body.autoDiscover === true ||
-          body.autoDiscover === 1 ||
-          requestUrl.searchParams.get("autoDiscover") === "1" ||
-          requestUrl.searchParams.get("autoDiscover") === "true"
-      };
-      sendJson(res, 200, await getResearchAnalysis(input, force));
+      sendJson(
+        res,
+        200,
+        await getResearchAnalysis(researchInputFromRequest(body, searchParams), forceRefresh(searchParams))
+      );
       return;
     }
-    if (requestUrl.pathname === "/api/status") {
-      const universe = await loadUniverse();
-      sendJson(res, 200, {
-        ok: true,
-        port: PORT,
-        universeSize: universe.symbols.length,
-        secUserAgent: SEC_USER_AGENT,
-        now: new Date().toISOString()
-      });
+    if (pathname === "/api/status") {
+      sendJson(res, 200, await getStatus());
       return;
     }
-    await serveStatic(req, res, requestUrl.pathname);
+    await serveStatic(req, res, pathname);
   } catch (error) {
     sendJson(res, 500, {
       error: error.message,
@@ -258,8 +127,5 @@ async function route(req, res) {
 }
 
 module.exports = {
-  route,
-  serveStatic,
-  streamRankingResponse,
-  sendJson
+  route
 };

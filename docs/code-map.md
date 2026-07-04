@@ -1,29 +1,37 @@
 # Earnings Radar Code Map
 
-This project is being refactored in small, verifiable steps. The current split keeps the large business implementation in a legacy module while moving entry, routing, and developer tooling into dedicated files.
+This project is being refactored in small, verifiable steps. The current split keeps the large business implementation in a legacy module while moving entry, routing, feature entrypoints, runtime config, and developer tooling into dedicated files.
 
 ## Runtime Entry
 
 - `server.js`: starts the Node HTTP server only.
-- `src/http/routes.js`: owns HTTP routing, JSON responses, SSE ranking streams, request body parsing, and static file serving.
-- `src/legacy/services.js`: temporary service facade containing the existing business logic. Future refactors should move code from here into feature modules.
+- `src/config/runtime.js`: owns root paths, cache/public directories, `PORT`, and `SEC_USER_AGENT`.
+- `src/http/routes.js`: owns API route mapping only.
+- `src/http/responses.js`: JSON responses, request body parsing, and SSE wire formatting.
+- `src/http/static.js`: static file serving and extension content types.
+- `src/http/rankingStream.js`: ranking SSE progress stream orchestration.
+- `src/core/`: small shared primitives such as JSON file reads and symbol normalization.
+- `src/features/*/index.js`: feature entrypoints used by HTTP routes. These currently delegate to legacy implementations.
+- `src/legacy/services.js`: temporary implementation module containing the existing business logic. Future refactors should move code from here into feature modules.
 
 ## Backend Feature Boundaries
 
-| Feature | Current implementation | Target module |
+| Feature | Current route entrypoint | Current implementation | Target internal module |
 | --- | --- | --- |
-| US ranking | `src/legacy/services.js` `getRankings` and related SEC helpers | `src/features/ranking/us/` |
-| A-share ranking | `src/legacy/services.js` `getAshareRankings` and Eastmoney helpers | `src/features/ranking/cn/` |
-| Earnings calendars | `src/legacy/services.js` `getCalendar`, `getAshareCalendar` | `src/features/calendar/` |
-| Company profiles | `src/legacy/services.js` `getCompanyProfiles`, `getAshareCompanyProfiles` | `src/features/companyProfiles/` |
-| Financial statements | `src/legacy/services.js` `getFinancials`, `getUsFinancials`, `getAshareFinancials` | `src/features/financials/` |
-| Financial AI analysis | `src/legacy/services.js` `getFinancialLlmAnalysis` and evidence/context helpers | `src/features/analysis/` |
-| Research radar | `src/legacy/services.js` `getResearchAnalysis` | `src/features/research/` |
-| Translation | `src/legacy/services.js` `getChineseTranslation` | `src/features/translation/` |
+| US ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getRankings` and related SEC helpers | `src/features/ranking/us/` |
+| A-share ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getAshareRankings` and Eastmoney helpers | `src/features/ranking/cn/` |
+| Earnings calendars | `src/features/calendar/index.js` | `src/legacy/services.js` `getCalendar`, `getAshareCalendar` | `src/features/calendar/` |
+| Company profiles | `src/features/companyProfiles/index.js` | `src/legacy/services.js` `getCompanyProfiles`, `getAshareCompanyProfiles` | `src/features/companyProfiles/` |
+| Financial statements | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancials`, `getUsFinancials`, `getAshareFinancials` | `src/features/financials/` |
+| Financial AI analysis | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancialLlmAnalysis` and evidence/context helpers | `src/features/analysis/` |
+| Research radar | `src/features/research/index.js` | `src/legacy/services.js` `getResearchAnalysis` | `src/features/research/` |
+| Translation | `src/features/translation/index.js` | `src/legacy/services.js` `getChineseTranslation` | `src/features/translation/` |
+| Status | `src/features/status/index.js` | `src/config/runtime.js` + `src/features/universe/index.js` | `src/features/status/` |
+| Universe config | `src/features/universe/index.js` | `config/universe.json` via `src/core/jsonFile.js` | `src/features/universe/` |
 
 ## API Routes
 
-All API route wiring is centralized in `src/http/routes.js`.
+All API route wiring is centralized in `src/http/routes.js`. Shared response helpers, static serving, and SSE stream handling live next to it under `src/http/`.
 
 - `/api/rankings`, `/api/rankings/stream`
 - `/api/ashare-rankings`, `/api/ashare-rankings/stream`
@@ -58,4 +66,4 @@ Target frontend split:
 - `pnpm dev:web`: run only Vite and proxy `/api` to the Node server.
 - `pnpm build`: build the static frontend with Vite.
 
-During the transition, prefer moving one feature at a time out of `src/legacy/services.js`, then verifying the matching API route before moving the next feature.
+During the transition, prefer moving one feature at a time out of `src/legacy/services.js`, then verifying the matching feature entrypoint and API route before moving the next feature. Keep the `features/*/index.js` files as stable public interfaces for the HTTP layer.

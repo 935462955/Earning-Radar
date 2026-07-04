@@ -7,14 +7,9 @@ const { spawn } = require("node:child_process");
 const { URL } = require("node:url");
 const { PDFParse } = require("pdf-parse");
 
-const ROOT = path.resolve(__dirname, "../..");
-const PUBLIC_DIR = path.join(ROOT, "public");
-const CACHE_DIR = path.join(ROOT, ".cache");
+const { ROOT, CACHE_DIR, PORT, SEC_USER_AGENT } = require("../config/runtime");
 const AI_CONFIG = readAiConfig();
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
-const PORT = Number(process.env.PORT || 4173);
-const SEC_USER_AGENT =
-  process.env.SEC_USER_AGENT || "earnings-radar/0.1 contact@example.com";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SEC_TTL = 8 * 60 * 60 * 1000;
