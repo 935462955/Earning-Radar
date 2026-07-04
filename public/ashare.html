@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>A股财报亮眼度排名</title>
-    <link rel="stylesheet" href="/styles.css?v=20260702a" />
-    <script src="/app.js?v=20260702a" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=20260703b" />
+    <script src="/app.js?v=20260703b" defer></script>
   </head>
   <body data-page="ranking" data-market="cn">
     <header class="topbar">
@@ -18,13 +18,14 @@
         <a href="/calendar.html">美股日历</a>
         <a class="active" href="/ashare.html">A股排名</a>
         <a href="/ashare-calendar.html">A股日历</a>
+        <a href="/research.html">研报雷达</a>
       </nav>
     </header>
 
     <main class="shell">
       <section class="toolbar">
         <div>
-          <h1>A股当前报告期财报亮眼度排名</h1>
+          <h1>A股最近披露财报亮眼度排名</h1>
           <p id="ranking-subtitle">等待刷新</p>
         </div>
         <div class="actions">
@@ -52,12 +53,12 @@
             <div>
               <span>候选来源</span>
               <strong>东方财富 A股财报</strong>
-              <p>扫描当前报告期已披露 A股财报记录。</p>
+              <p>扫描最近披露窗口内已披露的 A股财报记录。</p>
             </div>
             <div>
               <span>分析顺序</span>
-              <strong>披露时间 + 亮眼度</strong>
-              <p>扫描当前报告期全部 A股记录，按营收、归母净利、ROE、毛利率和现金流评分。</p>
+              <strong>披露时间优先</strong>
+              <p>扫描最近披露窗口内全部 A股记录，仍按营收、归母净利、ROE、毛利率和现金流评分过滤。</p>
             </div>
             <div>
               <span>文本方法</span>
@@ -136,15 +137,15 @@
               <tr>
                 <th>排名</th>
                 <th><button class="sort-button" type="button" data-sort-key="symbol">公司 <span class="sort-indicator" data-sort-indicator="symbol">↕</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="score">分数 <span class="sort-indicator" data-sort-indicator="score">↓</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="filingDate">财报披露 <span class="sort-indicator" data-sort-indicator="filingDate">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="score">分数 <span class="sort-indicator" data-sort-indicator="score">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="filingDate">财报披露 <span class="sort-indicator" data-sort-indicator="filingDate">↓</span></button></th>
                 <th><button class="sort-button" type="button" data-sort-key="nextEarningsDate">下次财报 <span class="sort-indicator" data-sort-indicator="nextEarningsDate">↕</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="preview">公告当日预判 <span class="sort-indicator" data-sort-indicator="preview">↕</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="reaction">公告后验证 <span class="sort-indicator" data-sort-indicator="reaction">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="preview">当日预判 <span class="sort-indicator" data-sort-indicator="preview">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="reaction">后验验证 <span class="sort-indicator" data-sort-indicator="reaction">↕</span></button></th>
                 <th><button class="sort-button" type="button" data-sort-key="revenue">营收同比 <span class="sort-indicator" data-sort-indicator="revenue">↕</span></button></th>
                 <th><button class="sort-button" type="button" data-sort-key="netIncome">归母净利 <span class="sort-indicator" data-sort-indicator="netIncome">↕</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="margin">利润率变化 <span class="sort-indicator" data-sort-indicator="margin">↕</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="signals">景气度信号 <span class="sort-indicator" data-sort-indicator="signals">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="margin">利润率 <span class="sort-indicator" data-sort-indicator="margin">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="signals">景气信号 <span class="sort-indicator" data-sort-indicator="signals">↕</span></button></th>
                 <th>链接</th>
               </tr>
             </thead>

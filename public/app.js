@@ -1,7 +1,7 @@
 const state = {
   ranking: null,
   rankingSort: {
-    key: "score",
+    key: "filingDate",
     direction: "desc"
   },
   calendar: null,
@@ -18,8 +18,12 @@ const state = {
   focusAutoSearchValue: "",
   rankingRequestId: 0,
   rankingEventSource: null,
-  rankingProgressLog: []
+  rankingProgressLog: [],
+  researchAnalysis: null
 };
+
+const LOCAL_RANKING_CACHE_VERSION = 3;
+const LOCAL_RANKING_CACHE_PREFIX = "earningsRadar.rankingPayload";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -106,6 +110,11 @@ function progressStageLabel(stage) {
       cache: "缓存",
       universe: "股票池",
       calendar: "财报日历",
+      "ashare-filings": "A股财报",
+      "ashare-forecasts": "业绩预告",
+      "ashare-quotes": "A股行情",
+      "ashare-score": "A股评分",
+      "ashare-notices": "A股公告",
       ticker: "CIK 匹配",
       frames: "SEC 指标",
       score: "评分",
@@ -164,11 +173,108 @@ function updateRankingProgress(progress) {
   }
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url);
+async function fetchJson(url, options = {}) {
+  const response = await fetch(url, options);
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || response.statusText);
   return payload;
+}
+
+function hashText(value) {
+  let hash = 2166136261;
+  const text = String(value || "");
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function localRankingCacheKeys(query) {
+  const base = `${LOCAL_RANKING_CACHE_PREFIX}.v${LOCAL_RANKING_CACHE_VERSION}.${currentMarket()}`;
+  return {
+    exact: `${base}.${hashText(query)}`,
+    latest: `${base}.latest`
+  };
+}
+
+function parseLocalRankingEnvelope(raw) {
+  if (!raw) return null;
+  try {
+    const envelope = JSON.parse(raw);
+    if (envelope.version !== LOCAL_RANKING_CACHE_VERSION) return null;
+    if (envelope.market !== currentMarket()) return null;
+    if (!envelope.payload?.rows || !envelope.payload?.totals) return null;
+    return envelope;
+  } catch {
+    return null;
+  }
+}
+
+function localPayloadFromEnvelope(envelope, query) {
+  return {
+    ...envelope.payload,
+    cache: "local",
+    localSavedAt: envelope.savedAt,
+    localCacheMatch: envelope.query === query ? "exact" : "latest"
+  };
+}
+
+function readLocalRankingCache(query) {
+  try {
+    const keys = localRankingCacheKeys(query);
+    const exact = parseLocalRankingEnvelope(localStorage.getItem(keys.exact));
+    if (exact) return localPayloadFromEnvelope(exact, query);
+    const latest = parseLocalRankingEnvelope(localStorage.getItem(keys.latest));
+    if (latest) return localPayloadFromEnvelope(latest, query);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function pruneLocalRankingCaches() {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(`${LOCAL_RANKING_CACHE_PREFIX}.`))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore storage failures; the live request result can still render normally.
+  }
+}
+
+function writeLocalRankingCache(payload, query) {
+  if (!payload?.rows || !payload?.totals) return;
+  const cleanPayload = { ...payload };
+  delete cleanPayload.localSavedAt;
+  delete cleanPayload.localCacheMatch;
+  const envelope = {
+    version: LOCAL_RANKING_CACHE_VERSION,
+    market: currentMarket(),
+    query,
+    savedAt: new Date().toISOString(),
+    payload: cleanPayload
+  };
+  const body = JSON.stringify(envelope);
+  const keys = localRankingCacheKeys(query);
+  try {
+    localStorage.setItem(keys.exact, body);
+    localStorage.setItem(keys.latest, body);
+  } catch {
+    pruneLocalRankingCaches();
+    try {
+      localStorage.setItem(keys.exact, body);
+      localStorage.setItem(keys.latest, body);
+    } catch {
+      // Local cache is best-effort; keep the freshly rendered data even if persistence fails.
+    }
+  }
+}
+
+function rankingCacheLabel(cache) {
+  if (cache === "fresh") return "已刷新";
+  if (cache === "local") return "本地缓存";
+  return "缓存";
 }
 
 function metricGrowthCell(metric) {
@@ -178,6 +284,16 @@ function metricGrowthCell(metric) {
   if (value == null) return "--";
   const cls = value >= 0.25 ? "good" : value < 0 ? "bad" : "";
   return `<span class="${cls}">${pct(value)}</span>`;
+}
+
+function metricQoqLine(metric) {
+  if (!metric) return '<div class="muted">环比 --</div>';
+  if (metric.qoqTurnaround) return '<div class="muted">环比 <span class="good">扭亏</span></div>';
+  const value = metric.qoqPct;
+  if (value == null) return '<div class="muted">环比 --</div>';
+  const cls = value >= 0.1 ? "good" : value < 0 ? "bad" : "";
+  const title = metric.qoqSource ? ` title="${escapeHtml(metric.qoqSource)}"` : "";
+  return `<div class="muted"${title}>环比 <span class="${cls}">${pct(value)}</span></div>`;
 }
 
 function signalChips(signals) {
@@ -543,12 +659,15 @@ function renderDiagnostics(payload) {
   const hardIssues = diagnosticsTotal(counts, hardIssueKeys);
   const selected = payload.totals.selectedForAnalysis ?? payload.totals.enriched;
   if (payload.market === "cn") {
-    $("#coverage-summary").textContent = `A股 ${payload.reportingFrame?.label || payload.range.label} 财报记录 ${payload.totals.scanned} 条，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，本次展示 ${selected} 家，最终入榜 ${payload.totals.ranked} 家。`;
+    const actualCount = payload.totals.actualFilings ?? counts.actualFilings ?? payload.totals.scanned;
+    const forecastCount = payload.totals.performanceForecasts ?? counts.forecastRows ?? 0;
+    const forecastUsed = payload.totals.forecastUsed ?? counts.forecastUsed ?? 0;
+    $("#coverage-summary").textContent = `A股 ${payload.range?.label || payload.reportingFrame?.label || ""} 正式财报 ${actualCount} 条，业绩预告 ${forecastCount} 条，预告入池 ${forecastUsed} 条，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，本次展示 ${selected} 家，最终入榜 ${payload.totals.ranked} 家。`;
   } else {
     const staticCount = payload.totals.configured;
     const calendarCount = payload.totals.calendarSymbols ?? 0;
     const combinedCount = payload.totals.combinedUniverse ?? staticCount;
-    $("#coverage-summary").textContent = `静态股票池 ${staticCount} 家，当前披露窗口日历 ${calendarCount} 家，合并后 ${combinedCount} 家；SEC 匹配 ${payload.totals.scanned} 家，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，按日历/披露时间选取 ${selected} 家，实际解析财报 ${payload.totals.enriched} 家，最终入榜 ${payload.totals.ranked} 家。分析缓存：复用 ${counts.analysisCacheHits || 0}，新算 ${counts.analysisCacheMisses || 0}。`;
+    $("#coverage-summary").textContent = `静态股票池 ${staticCount} 家，最近披露窗口日历 ${calendarCount} 家，合并后 ${combinedCount} 家；SEC 匹配 ${payload.totals.scanned} 家，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，按披露时间选取 ${selected} 家，实际解析财报 ${payload.totals.enriched} 家，最终入榜 ${payload.totals.ranked} 家。分析缓存：复用 ${counts.analysisCacheHits || 0}，新算 ${counts.analysisCacheMisses || 0}。`;
   }
   const badge = $("#diagnostics-badge");
   badge.textContent = hardIssues ? `${hardIssues} 个需检查项` : "无接口/解析失败";
@@ -559,6 +678,7 @@ function renderDiagnostics(payload) {
     ["marketDataMissing", "估值/市值数据缺失", "failure"],
     ["textDocsMissing", "财报 PDF 缺失", "failure"],
     ["textScanFailures", "财报 PDF 解析失败", "failure"],
+    ["forecastCoveredByReport", "预告已被正式财报覆盖", "notice"],
     ["notEnrichedDueLimit", "候选超过展示上限", "failure"],
     ["noPositiveScore", "有数据但未触发亮眼条件", "neutral"]
   ] : [
@@ -710,14 +830,14 @@ function renderRanking(payload, options = {}) {
     : payload.range.label;
   $("#ranking-subtitle").textContent =
     payload.market === "cn"
-      ? `${reportLabel} | 已披露至 ${payload.range.today} | 更新 ${formatDateTime(payload.generatedAt)}`
-      : `${reportLabel} | 披露窗口 ${payload.range.start} 至 ${payload.range.today} | 更新 ${formatDateTime(payload.generatedAt)}`;
+      ? `${payload.range.label || reportLabel} | 披露窗口 ${payload.range.start} 至 ${payload.range.today} | 更新 ${formatDateTime(payload.generatedAt)}`
+      : `${payload.range.label || reportLabel} | 披露窗口 ${payload.range.start} 至 ${payload.range.today} | 更新 ${formatDateTime(payload.generatedAt)}`;
   $("#summary-scanned").textContent = payload.totals.scanned;
   $("#summary-ranked").textContent = hasCompanyFilter
     ? `${rowsToDisplay.length}/${payload.totals.ranked}`
     : payload.totals.ranked;
   $("#summary-hot").textContent = rowsToDisplay.filter((row) => row.highlight).length;
-  $("#summary-cache").textContent = payload.cache === "fresh" ? "已刷新" : "缓存";
+  $("#summary-cache").textContent = rankingCacheLabel(payload.cache);
   renderDiagnostics(payload);
 
   const body = $("#ranking-body");
@@ -745,6 +865,11 @@ function renderRanking(payload, options = {}) {
       const reasons = row.reasons?.length
         ? `<div class="reasons">${row.reasons.map(escapeHtml).join(" · ")}</div>`
         : "";
+      const disclosureTiming = row.filing?.disclosureTiming || {};
+      const disclosureTimingText =
+        disclosureTiming.label && disclosureTiming.label !== "未知"
+          ? `<div class="muted">公告 ${escapeHtml(disclosureTiming.time || "")} ${escapeHtml(disclosureTiming.label)}</div>`
+          : "";
       return `<tr class="${row.highlight ? "is-hot" : ""}">
         <td class="rank-cell">${index + 1}</td>
         <td>
@@ -766,17 +891,18 @@ function renderRanking(payload, options = {}) {
         <td>
           <div>${escapeHtml(row.filing.form)} · ${escapeHtml(row.filing.reportDate || "--")}</div>
           <div class="muted">提交 ${escapeHtml(row.filing.filingDate)}</div>
+          ${disclosureTimingText}
         </td>
         <td>${nextEarningsCell(row.nextEarnings)}</td>
         <td>${announcementPreviewCell(row.announcementPreview)}</td>
         <td>${announcementReactionCell(row.announcementReaction)}</td>
         <td>${revenue}<div class="muted">${escapeHtml(row.metrics.revenue?.current?.display || "")}</div></td>
-        <td>${netIncome}<div class="muted">${escapeHtml(row.metrics.netIncome?.current?.display || "")}</div></td>
+        <td>${netIncome}<div class="muted">${escapeHtml(row.metrics.netIncome?.current?.display || "")}</div>${metricQoqLine(row.metrics.netIncome)}</td>
         <td>${margin || '<span class="muted">--</span>'}</td>
         <td><div class="signal-list">${rowSignalChips(row)}</div></td>
         <td class="link-cell">
           ${stockLinksHtml(row)}
-          <a href="${escapeHtml(row.filing.url)}" target="_blank" rel="noreferrer">财报</a>
+          <a href="${escapeHtml(row.filing.url)}" target="_blank" rel="noreferrer">${row.sourceType === "forecast" ? "预告" : "财报"}</a>
           <a href="${escapeHtml(financialsUrl(row.symbol, payload.market, row.name))}" target="_blank" rel="noreferrer">财务分析</a>
         </td>
       </tr>`;
@@ -786,6 +912,18 @@ function renderRanking(payload, options = {}) {
   if (options.scrollToTop) {
     requestAnimationFrame(scrollRankingTableToTop);
   }
+}
+
+function rankingTimingText(payload) {
+  if (payload.cache === "hit") return "命中服务端缓存";
+  if (payload.cache === "local") return "本地缓存";
+  if (Number.isFinite(payload.elapsedMs)) return `用时 ${(payload.elapsedMs / 1000).toFixed(1)} 秒`;
+  return "已更新";
+}
+
+function rankingCompletionMessage(payload, prefix = "完成") {
+  const forcedText = payload.totals.forced ? `，指定分析 ${payload.totals.forced} 家` : "";
+  return `${prefix}：${payload.totals.ranked} 家入榜${forcedText}，${rankingTimingText(payload)}。`;
 }
 
 async function loadRanking(force = false) {
@@ -801,6 +939,36 @@ async function loadRanking(force = false) {
     });
     button.classList.toggle("loading", loading);
   };
+  persistAnalysisOptions();
+  const cacheQuery = rankingQuery(false);
+  const requestQuery = rankingQuery(force);
+  const cachedPayload = readLocalRankingCache(cacheQuery);
+
+  if (cachedPayload) {
+    renderRanking(cachedPayload);
+    hideRankingProgress();
+    setLoading(false);
+    const savedAt = formatDateTime(cachedPayload.localSavedAt || cachedPayload.generatedAt);
+    const cacheScope = cachedPayload.localCacheMatch === "exact" ? "当前设置本地缓存" : "上一次本地结果";
+    setStatus(
+      "#ranking-status",
+      `显示${cacheScope}（${savedAt}），正在后台${force ? "强制" : ""}刷新...`
+    );
+    try {
+      const payload = await fetchJson(`${rankingEndpoint()}${requestQuery ? `?${requestQuery}` : ""}`);
+      if (requestId !== state.rankingRequestId) return;
+      writeLocalRankingCache(payload, cacheQuery);
+      renderRanking(payload);
+      hideRankingProgress();
+      setStatus("#ranking-status", rankingCompletionMessage(payload, "后台刷新完成"), "ok");
+    } catch (error) {
+      if (requestId !== state.rankingRequestId) return;
+      hideRankingProgress();
+      setStatus("#ranking-status", `后台刷新失败，继续显示本地缓存：${error.message}`, "error");
+    }
+    return;
+  }
+
   setLoading(true);
   resetRankingProgress(force ? "准备强制刷新数据..." : "准备读取缓存或刷新数据...");
   setStatus(
@@ -811,11 +979,9 @@ async function loadRanking(force = false) {
         : "正在从 SEC 刷新，首次可能需要几十秒到一两分钟..."
       : "正在应用设置并读取缓存..."
   );
-  persistAnalysisOptions();
-  const query = rankingQuery(force);
 
   if (window.EventSource) {
-    const source = new EventSource(`${rankingStreamEndpoint()}${query ? `?${query}` : ""}`);
+    const source = new EventSource(`${rankingStreamEndpoint()}${requestQuery ? `?${requestQuery}` : ""}`);
     state.rankingEventSource = source;
     let completed = false;
 
@@ -835,19 +1001,14 @@ async function loadRanking(force = false) {
       source.close();
       state.rankingEventSource = null;
       const payload = JSON.parse(event.data);
+      writeLocalRankingCache(payload, cacheQuery);
       renderRanking(payload);
-      const timing = payload.cache === "hit" ? "命中缓存" : `用时 ${(payload.elapsedMs / 1000).toFixed(1)} 秒`;
-      const forcedText = payload.totals.forced ? `，指定分析 ${payload.totals.forced} 家` : "";
       updateRankingProgress({
         stage: "complete",
-        message: `完成：${payload.totals.ranked} 家入榜${forcedText}，${timing}。`,
+        message: rankingCompletionMessage(payload),
         elapsedMs: payload.elapsedMs || 0
       });
-      setStatus(
-        "#ranking-status",
-        `完成：${payload.totals.ranked} 家入榜${forcedText}，${timing}。`,
-        "ok"
-      );
+      setStatus("#ranking-status", rankingCompletionMessage(payload), "ok");
       setLoading(false);
     });
 
@@ -891,16 +1052,11 @@ async function loadRanking(force = false) {
       message: "当前浏览器不支持流式进度，改用普通请求",
       elapsedMs: 0
     });
-    const payload = await fetchJson(`${rankingEndpoint()}${query ? `?${query}` : ""}`);
+    const payload = await fetchJson(`${rankingEndpoint()}${requestQuery ? `?${requestQuery}` : ""}`);
     if (requestId !== state.rankingRequestId) return;
+    writeLocalRankingCache(payload, cacheQuery);
     renderRanking(payload);
-    const timing = payload.cache === "hit" ? "命中缓存" : `用时 ${(payload.elapsedMs / 1000).toFixed(1)} 秒`;
-    const forcedText = payload.totals.forced ? `，指定分析 ${payload.totals.forced} 家` : "";
-    setStatus(
-      "#ranking-status",
-      `完成：${payload.totals.ranked} 家入榜${forcedText}，${timing}。`,
-      "ok"
-    );
+    setStatus("#ranking-status", rankingCompletionMessage(payload), "ok");
   } catch (error) {
     if (requestId !== state.rankingRequestId) return;
     setStatus("#ranking-status", `刷新失败：${error.message}`, "error");
@@ -1270,6 +1426,7 @@ function financialMetricMap(payload) {
 
 function financialValue(point, key) {
   const value = point?.[key];
+  if (value == null || value === "") return null;
   return Number.isFinite(Number(value)) ? Number(value) : null;
 }
 
@@ -1310,7 +1467,7 @@ function renderFinancialCards(payload) {
   const points = financialDisplayPoints(payload);
   const latest = points[points.length - 1] || {};
   const metricMap = financialMetricMap(payload);
-  const cards = ["revenue", "netIncome", "operatingCashFlow", "debtAssetRatio"].map((key) => {
+  const cards = ["revenue", "netIncome", "operatingCashFlow", "freeCashFlow", "cash", "debtAssetRatio"].map((key) => {
     const metric = metricMap[key] || { label: key, unit: "money" };
     const value = financialValue(latest, key);
     const growth = yoyValue(points, points.length - 1, key);
@@ -1468,10 +1625,12 @@ function renderFinancialCharts(payload, points) {
   disposeFinancialCharts();
   const marketPoints = marketCapChartPoints(payload, points);
   const shareholderPoints = shareholderDisplayPoints(payload);
+  const quarterCaption = payload.market === "us" ? "公司财年季度" : "季度";
+  const quarterEndCaption = payload.market === "us" ? "公司财年季度末" : "季度末";
   const chartDefs = [
     {
       id: "financial-chart-market-cap",
-      title: "市值与营收/净利润（季度 + 最新市值）",
+      title: `市值与营收/净利润（${quarterCaption} + 最新市值）`,
       wide: true,
       points: marketPoints,
       yAxes: [
@@ -1509,7 +1668,7 @@ function renderFinancialCharts(payload, points) {
       : []),
     {
       id: "financial-chart-income",
-      title: "营收与利润（季度）",
+      title: `营收与利润（${quarterCaption}）`,
       yAxes: [
         { type: "value", name: payload.unitLabel, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { lineStyle: { color: "#edf1f7" } } },
         { type: "value", name: `利润/${payload.unitLabel}`, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { show: false } }
@@ -1522,19 +1681,20 @@ function renderFinancialCharts(payload, points) {
     },
     {
       id: "financial-chart-cash",
-      title: "现金流与预收/合同负债（季度）",
+      title: `现金流、自由现金流与现金余额（${quarterCaption}）`,
       yAxes: [
         { type: "value", name: payload.unitLabel, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { lineStyle: { color: "#edf1f7" } } },
-        { type: "value", name: `余额/${payload.unitLabel}`, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { show: false } }
+        { type: "value", name: `现金余额/${payload.unitLabel}`, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { show: false } }
       ],
       series: [
         financialSeries(payload, points, "operatingCashFlow", { type: "bar", color: "#0891b2" }),
-        financialSeries(payload, points, "contractLiabilities", { type: "line", yAxisIndex: 1, color: "#7c3aed" })
+        financialSeries(payload, points, "freeCashFlow", { type: "bar", color: "#22c55e" }),
+        financialSeries(payload, points, "cash", { type: "line", yAxisIndex: 1, color: "#7c3aed" })
       ]
     },
     {
       id: "financial-chart-quality",
-      title: "资产质量（季度末）",
+      title: `资产质量（${quarterEndCaption}）`,
       yAxes: [{ type: "value", name: payload.unitLabel, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { lineStyle: { color: "#edf1f7" } } }],
       series: [
         financialSeries(payload, points, "accountsReceivable", { type: "bar", color: "#ef4444" }),
@@ -1544,9 +1704,15 @@ function renderFinancialCharts(payload, points) {
     },
     {
       id: "financial-chart-debt",
-      title: "资产负债率（季度末）",
-      yAxes: [{ type: "value", name: "比例", axisLabel: { formatter: percentAxisFormatter }, splitLine: { lineStyle: { color: "#edf1f7" } } }],
-      series: [financialSeries(payload, points, "debtAssetRatio", { type: "line", color: "#475467" })]
+      title: `总负债与资产负债率（${quarterEndCaption}）`,
+      yAxes: [
+        { type: "value", name: payload.unitLabel, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { lineStyle: { color: "#edf1f7" } } },
+        { type: "value", name: "比例", axisLabel: { formatter: percentAxisFormatter }, splitLine: { show: false } }
+      ],
+      series: [
+        financialSeries(payload, points, "totalLiabilities", { type: "bar", color: "#64748b" }),
+        financialSeries(payload, points, "debtAssetRatio", { type: "line", yAxisIndex: 1, color: "#111827" })
+      ]
     }
   ];
   $("#financial-charts").innerHTML = chartDefs
@@ -1575,7 +1741,21 @@ function renderFinancialCharts(payload, points) {
 
 function renderFinancialTable(payload, points) {
   const metricMap = financialMetricMap(payload);
-  const columns = ["marketCap", "revenue", "netIncome", "operatingCashFlow", "contractLiabilities", "accountsReceivable", "inventory", "debtAssetRatio"];
+  const columns = [
+    "marketCap",
+    "revenue",
+    "netIncome",
+    "operatingCashFlow",
+    "capex",
+    "freeCashFlow",
+    "cash",
+    "contractLiabilities",
+    "accountsReceivable",
+    "inventory",
+    "totalAssets",
+    "totalLiabilities",
+    "debtAssetRatio"
+  ];
   return `<section class="table-panel financial-table-panel">
     <div class="table-scroll">
       <table class="ranking-table">
@@ -1674,6 +1854,11 @@ function renderEvidenceCoverage(evidencePackage) {
 function renderFinancialAiPanel(payload) {
   const panel = $("#financial-ai-panel");
   if (!panel) return;
+  if (payload.status === "missing") {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
   panel.hidden = false;
   if (payload.status === "loading") {
     panel.innerHTML = `<section class="ai-analysis-card">
@@ -1716,6 +1901,12 @@ function renderFinancialAiPanel(payload) {
   }
   const analysis = payload.analysis || {};
   const providerLabel = payload.provider === "codex" ? "Codex" : payload.provider === "openai" ? "OpenAI" : "AI";
+  const cacheLabel =
+    payload.cache === "offline"
+      ? "离线缓存"
+      : payload.cache === "hit"
+        ? "缓存"
+        : "新分析";
   panel.innerHTML = `<section class="ai-analysis-card">
     <div class="ai-analysis-header">
       <div>
@@ -1723,7 +1914,7 @@ function renderFinancialAiPanel(payload) {
         <h2>${escapeHtml(payload.symbol || "")} ${escapeHtml(payload.name || "")}</h2>
       </div>
       <div class="ai-analysis-actions">
-        <small>${providerLabel} · ${escapeHtml(payload.model || "")} · ${payload.cache === "hit" ? "缓存" : "新分析"} · ${escapeHtml(formatDateTime(payload.generatedAt))}</small>
+        <small>${providerLabel} · ${escapeHtml(payload.model || "")} · ${cacheLabel} · ${escapeHtml(formatDateTime(payload.generatedAt))}</small>
         <button class="secondary-button" id="rerun-financial-ai" type="button">重新分析</button>
       </div>
     </div>
@@ -1781,25 +1972,27 @@ function renderFinancials(payload) {
   $("#financial-table").innerHTML = renderFinancialTable(payload, points);
 }
 
-async function loadFinancialAiAnalysis(force = false) {
+async function loadFinancialAiAnalysis(force = false, options = {}) {
   const params = financialPageParams();
   const button = $("#analyze-financials");
-  if (button) {
+  if (button && !options.cacheOnly) {
     button.disabled = true;
     button.classList.add("loading");
     button.textContent = force ? "重新分析中" : "AI 分析中";
   }
-  renderFinancialAiPanel({ status: "loading" });
+  if (!options.cacheOnly) renderFinancialAiPanel({ status: "loading" });
   try {
+    const cacheOnly = options.cacheOnly ? "&cacheOnly=1" : "";
     const payload = await fetchJson(
-      `/api/financials/analyze?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}`
+      `/api/financials/analyze?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}${cacheOnly}`
     );
+    if (options.cacheOnly && payload.status === "missing") return;
     state.financialAiAnalysis = payload;
     renderFinancialAiPanel(payload);
   } catch (error) {
-    renderFinancialAiPanel({ status: "error", message: error.message });
+    if (!options.cacheOnly) renderFinancialAiPanel({ status: "error", message: error.message });
   } finally {
-    if (button) {
+    if (button && !options.cacheOnly) {
       button.disabled = !state.financialPayload;
       button.classList.remove("loading");
       button.textContent = "AI 分析";
@@ -1820,9 +2013,11 @@ async function loadFinancials(force = false) {
       `/api/financials?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}`
     );
     renderFinancials(payload);
+    loadFinancialAiAnalysis(false, { cacheOnly: true });
     setStatus("#financial-status", `完成：读取 ${financialDisplayPoints(payload).length} 个报告期。`, "ok");
   } catch (error) {
     setStatus("#financial-status", `读取失败：${error.message}`, "error");
+    loadFinancialAiAnalysis(false, { cacheOnly: true });
   } finally {
     if (button) {
       button.disabled = false;
@@ -1844,6 +2039,290 @@ function initFinancials() {
     state.financialCharts.forEach((chart) => chart.resize());
   });
   loadFinancials(false);
+}
+
+function researchSourceStatusLabel(status) {
+  return {
+    ok: "已抓取正文",
+    partial: "搜索摘要",
+    empty: "无正文",
+    failed: "失败"
+  }[status] || status || "--";
+}
+
+function researchSourceStatusClass(status) {
+  if (status === "ok") return "good";
+  if (status === "failed" || status === "empty") return "bad";
+  return "muted";
+}
+
+function researchList(items) {
+  if (!Array.isArray(items) || !items.length) return '<p class="muted">暂无明确证据。</p>';
+  return `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
+}
+
+function researchScore(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "--";
+  return Math.round(number);
+}
+
+function researchSourceImpactText(source = {}) {
+  const parts = [];
+  if (source.sourceKind) parts.push(source.sourceKind);
+  const impactScore = Number(source.impactScore);
+  if (Number.isFinite(impactScore)) parts.push(`影响力 ${Math.round(impactScore)}`);
+  if (Array.isArray(source.impactReasons) && source.impactReasons.length) {
+    parts.push(source.impactReasons.slice(0, 3).join(" / "));
+  }
+  return parts.join(" · ");
+}
+
+function renderResearchSources(sources = []) {
+  if (!sources.length) return "";
+  return `<section class="research-source-panel">
+    <div class="ai-evidence-title">
+      <h3>资料覆盖</h3>
+      <span>${sources.length} 个来源</span>
+    </div>
+    <div class="research-source-grid">
+      ${sources
+        .map(
+          (source) => {
+            const impactText = researchSourceImpactText(source);
+            return `<div class="research-source-item">
+              <strong>${escapeHtml(source.title || source.url || "未命名来源")}</strong>
+              <span class="${researchSourceStatusClass(source.status)}">${escapeHtml(researchSourceStatusLabel(source.status))}</span>
+              ${impactText ? `<small class="research-impact">${escapeHtml(impactText)}</small>` : ""}
+              ${source.url ? `<a href="${escapeHtml(source.url)}" target="_blank" rel="noreferrer">来源</a>` : ""}
+              <small>${escapeHtml(source.reason || `${source.charCount || 0} 字符`)}</small>
+            </div>`;
+          }
+        )
+        .join("")}
+    </div>
+  </section>`;
+}
+
+function renderResearchIndustry(item) {
+  return `<article class="research-card">
+    <div class="research-card-header">
+      <div>
+        <h3>${escapeHtml(item.industry || "未命名行业")}</h3>
+        <p>${escapeHtml(item.trend || "")}</p>
+      </div>
+      <span class="research-score">${researchScore(item.heatScore)}</span>
+    </div>
+    <div class="research-meta-row">
+      <span>${escapeHtml(item.confidence || "待验证")}</span>
+      ${(item.relatedTargets || []).slice(0, 5).map((target) => `<span>${escapeHtml(target)}</span>`).join("")}
+    </div>
+    <div class="research-card-body">
+      <h4>证据</h4>
+      ${researchList(item.evidence)}
+      <h4>驱动</h4>
+      ${researchList(item.drivers)}
+      <h4>风险</h4>
+      ${researchList(item.risks)}
+    </div>
+  </article>`;
+}
+
+function renderResearchTarget(item) {
+  return `<article class="research-card target-card">
+    <div class="research-card-header">
+      <div>
+        <h3>${escapeHtml(item.name || item.symbol || "未命名标的")}</h3>
+        <p>${escapeHtml([item.symbol, item.market, item.industry].filter(Boolean).join(" · "))}</p>
+      </div>
+      <span class="research-score">${researchScore(item.score)}</span>
+    </div>
+    <p class="research-logic">${escapeHtml(item.logic || "")}</p>
+    <div class="research-card-body">
+      <h4>证据</h4>
+      ${researchList(item.evidence)}
+      <h4>风险</h4>
+      ${researchList(item.risks)}
+    </div>
+    ${
+      Array.isArray(item.sourceUrls) && item.sourceUrls.length
+        ? `<div class="research-links">${item.sourceUrls
+            .slice(0, 4)
+            .map((url, index) => `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">来源 ${index + 1}</a>`)
+            .join("")}</div>`
+        : ""
+    }
+  </article>`;
+}
+
+function renderResearchResult(payload) {
+  const panel = $("#research-result");
+  if (!panel) return;
+  if (payload.status === "loading") {
+    panel.innerHTML = `<section class="ai-analysis-card">
+      <div class="ai-analysis-header">
+        <div>
+          <span>大模型研报汇总</span>
+          <h2>${payload.autoDiscover ? "正在自动搜索高影响力资料..." : "正在抓取资料并分析..."}</h2>
+        </div>
+      </div>
+      <p class="muted">${
+        payload.autoDiscover
+          ? "系统会先按专业来源、近期性、研报特征和搜索排序筛选资料，再抓取靠前来源正文或 PDF。"
+          : "会优先使用链接正文；抓不到正文的来源会保留为失败项或搜索摘要线索。"
+      }</p>
+    </section>`;
+    return;
+  }
+  if (payload.status === "error") {
+    panel.innerHTML = `<section class="ai-analysis-card">
+      <div class="ai-analysis-header">
+        <div>
+          <span>大模型研报汇总</span>
+          <h2>分析失败</h2>
+        </div>
+        <button class="secondary-button" id="rerun-research" type="button">重试</button>
+      </div>
+      <p class="bad">${escapeHtml(payload.message || "调用失败")}</p>
+      ${renderResearchSources(payload.sources || [])}
+    </section>`;
+    $("#rerun-research")?.addEventListener("click", () => loadResearchAnalysis(true, { autoDiscover: Boolean(payload.autoDiscover) }));
+    return;
+  }
+  if (payload.status === "disabled") {
+    panel.innerHTML = `<section class="ai-analysis-card">
+      <div class="ai-analysis-header">
+        <div>
+          <span>大模型研报汇总</span>
+          <h2>未启用</h2>
+        </div>
+      </div>
+      <p>${escapeHtml(payload.message || "未配置大模型。")}</p>
+      <code class="setup-line">${escapeHtml(payload.setup || "")}</code>
+    </section>`;
+    return;
+  }
+  const analysis = payload.analysis || {};
+  const providerLabel = payload.provider === "codex" ? "Codex" : payload.provider === "openai" ? "OpenAI" : "AI";
+  const cacheLabel = payload.cache === "hit" ? "缓存" : "新分析";
+  const title = payload.focus || (payload.autoDiscover ? "自动发现资料" : "综合资料");
+  panel.innerHTML = `<section class="ai-analysis-card research-result-card">
+    <div class="ai-analysis-header">
+      <div>
+        <span>大模型研报汇总</span>
+        <h2>${escapeHtml(title)}</h2>
+      </div>
+      <div class="ai-analysis-actions">
+        <small>${providerLabel} · ${escapeHtml(payload.model || "")} · ${cacheLabel} · ${escapeHtml(formatDateTime(payload.generatedAt))}</small>
+        <button class="secondary-button" id="rerun-research" type="button">重新分析</button>
+      </div>
+    </div>
+    <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
+    ${payload.discoveryNote ? `<p class="ai-data-quality">${escapeHtml(payload.discoveryNote)}</p>` : ""}
+    ${renderResearchSources(payload.sources || [])}
+    <div class="ai-analysis-section">
+      <h3>市场共振信号</h3>
+      ${researchList(analysis.marketView)}
+      ${researchList(analysis.crossSignals)}
+    </div>
+    <div class="research-section-title">
+      <h2>景气行业</h2>
+      <span>${(analysis.hotIndustries || []).length} 个</span>
+    </div>
+    <div class="research-card-grid">
+      ${(analysis.hotIndustries || []).map(renderResearchIndustry).join("") || '<div class="empty-cell">暂无明确景气行业。</div>'}
+    </div>
+    <div class="research-section-title">
+      <h2>相关标的</h2>
+      <span>${(analysis.targets || []).length} 个</span>
+    </div>
+    <div class="research-card-grid">
+      ${(analysis.targets || []).map(renderResearchTarget).join("") || '<div class="empty-cell">暂无明确标的。</div>'}
+    </div>
+    <div class="ai-analysis-grid">
+      ${renderFinancialAiSection("证据缺口", analysis.evidenceGaps)}
+      ${renderFinancialAiSection("风险与反证", analysis.risks)}
+      ${renderFinancialAiSection("后续跟踪", analysis.watchItems)}
+    </div>
+    <p class="ai-disclaimer">${escapeHtml(analysis.disclaimer || "本页面只做资料归纳，不构成投资建议。")}</p>
+  </section>`;
+  $("#rerun-research")?.addEventListener("click", () => loadResearchAnalysis(true, { autoDiscover: Boolean(payload.autoDiscover) }));
+}
+
+function researchInputPayload(autoDiscover = false) {
+  return {
+    urls: $("#research-urls")?.value || "",
+    text: $("#research-text")?.value || "",
+    focus: $("#research-focus")?.value || "",
+    autoDiscover
+  };
+}
+
+async function loadResearchAnalysis(force = false, options = {}) {
+  const button = $("#analyze-research");
+  const discoverButton = $("#discover-research");
+  const refreshButton = $("#refresh-research");
+  let autoDiscover = options.autoDiscover === true;
+  let payload = researchInputPayload(autoDiscover);
+  if (!payload.urls.trim() && !payload.text.trim() && !payload.focus.trim()) {
+    autoDiscover = true;
+    payload = researchInputPayload(true);
+  }
+  [button, discoverButton, refreshButton].forEach((item) => {
+    if (!item) return;
+    item.disabled = true;
+    item.classList.add("loading");
+  });
+  if (button) button.textContent = force ? "重新分析中" : "分析中";
+  if (discoverButton) discoverButton.textContent = force ? "重新搜索中" : "搜索中";
+  setStatus(
+    "#research-status",
+    autoDiscover
+      ? force
+        ? "正在强制刷新搜索结果、抓取专业资料并调用大模型..."
+        : "正在自动搜索近期专业资料、抓取正文并调用大模型..."
+      : force
+        ? "正在刷新资料并调用大模型..."
+        : "正在读取资料并调用大模型..."
+  );
+  renderResearchResult({ status: "loading", autoDiscover });
+  try {
+    const result = await fetchJson(`/api/research/analyze${force ? "?force=1" : ""}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    state.researchAnalysis = result;
+    renderResearchResult(result);
+    if (result.status === "ok") {
+      setStatus(
+        "#research-status",
+        `完成：${result.usableSourceCount || 0}/${result.sourceCount || 0} 个来源可用${
+          result.autoDiscover ? `，自动抓取 ${result.discoveredSourceCount || 0} 个来源` : ""
+        }，${result.cache === "hit" ? "命中缓存" : "已生成新分析"}。`,
+        "ok"
+      );
+    } else {
+      setStatus("#research-status", result.message || "分析未完成。", result.status === "disabled" ? "" : "error");
+    }
+  } catch (error) {
+    renderResearchResult({ status: "error", message: error.message });
+    setStatus("#research-status", `分析失败：${error.message}`, "error");
+  } finally {
+    [button, discoverButton, refreshButton].forEach((item) => {
+      if (!item) return;
+      item.disabled = false;
+      item.classList.remove("loading");
+    });
+    if (button) button.textContent = "AI 汇总";
+    if (discoverButton) discoverButton.textContent = "自动搜研报";
+  }
+}
+
+function initResearch() {
+  $("#analyze-research")?.addEventListener("click", () => loadResearchAnalysis(false));
+  $("#discover-research")?.addEventListener("click", () => loadResearchAnalysis(false, { autoDiscover: true }));
+  $("#refresh-research")?.addEventListener("click", () => loadResearchAnalysis(true, { autoDiscover: true }));
 }
 
 function initRanking() {
@@ -1894,4 +2373,5 @@ document.addEventListener("DOMContentLoaded", () => {
   if (page === "ranking") initRanking();
   if (page === "calendar") initCalendar();
   if (page === "financials") initFinancials();
+  if (page === "research") initResearch();
 });
