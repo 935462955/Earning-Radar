@@ -19,8 +19,13 @@ function normalizedDescription(value, maxLength = 1800) {
     .slice(0, maxLength);
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 module.exports = {
   normalizeSignalText,
   conciseText,
-  normalizedDescription
+  normalizedDescription,
+  escapeRegExp
 };

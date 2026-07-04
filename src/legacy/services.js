@@ -69,12 +69,13 @@ const {
 } = require("../features/companyProfiles/service");
 const { usStockSymbol, usStockLinks, stockUrl, secFilingUrl } = require("../features/us/market");
 const { mapLimit } = require("../core/async");
+const { sourceSet } = require("../core/collections");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
 const { toDateOnly, toChinaDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
 const { normalizeTicker, cikPad } = require("../core/symbols");
-const { normalizeSignalText } = require("../core/text");
+const { normalizeSignalText, escapeRegExp } = require("../core/text");
 const { loadUniverse, normalizedSearchText, loadTickerMap, resolveTickerQueries } = require("../features/universe");
 const AI_CONFIG = readAiConfig();
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
@@ -326,10 +327,6 @@ function reportingFrame(now = new Date()) {
   };
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function parseCustomKeywordRules(input = "") {
   return String(input)
     .split(/\r?\n/)
@@ -406,10 +403,6 @@ function rankingOptionsFingerprint(options) {
       signalPatternVersion: SIGNAL_PATTERN_VERSION
     })
   );
-}
-
-function sourceSet(...sources) {
-  return [...new Set(sources.filter(Boolean))];
 }
 
 function zipFilings(recent) {
