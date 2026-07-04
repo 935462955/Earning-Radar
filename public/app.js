@@ -1,31 +1,10 @@
-const state = {
-  ranking: null,
-  rankingSort: {
-    key: "filingDate",
-    direction: "desc"
-  },
-  calendar: null,
-  selectedDate: null,
-  companyProfiles: {},
-  profileRequests: new Set(),
-  businessTranslations: {},
-  translationRequests: new Set(),
-  expandedBusinessDescriptions: new Set(),
-  financialCharts: [],
-  financialPayload: null,
-  financialAiAnalysis: null,
-  focusAutoSearchTimer: null,
-  focusAutoSearchValue: "",
-  rankingRequestId: 0,
-  rankingEventSource: null,
-  rankingProgressLog: [],
-  researchAnalysis: null
-};
+import { fetchJson } from "./js/core/api.js";
+import { $, escapeHtml, setStatus } from "./js/core/dom.js";
+import { formatDateTime, pct, pctPoint, signedPct } from "./js/core/format.js";
+import { state } from "./js/core/state.js";
 
 const LOCAL_RANKING_CACHE_VERSION = 3;
 const LOCAL_RANKING_CACHE_PREFIX = "earningsRadar.rankingPayload";
-
-const $ = (selector) => document.querySelector(selector);
 
 function currentMarket() {
   return document.body.dataset.market || "us";
@@ -58,49 +37,6 @@ function financialsUrl(symbol, market = currentMarket(), name = "") {
   });
   if (name) params.set("name", name);
   return `/financials.html?${params.toString()}`;
-}
-
-function formatDateTime(value) {
-  if (!value) return "--";
-  return new Intl.DateTimeFormat("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
-}
-
-function pct(value) {
-  if (value == null || Number.isNaN(value)) return "--";
-  return `${(value * 100).toFixed(1)}%`;
-}
-
-function pctPoint(value) {
-  if (value == null || Number.isNaN(value)) return "--";
-  return `${(value * 100).toFixed(1)}pct`;
-}
-
-function signedPct(value) {
-  if (value == null || Number.isNaN(Number(value))) return "--";
-  const number = Number(value);
-  const sign = number > 0 ? "+" : "";
-  return `${sign}${(number * 100).toFixed(1)}%`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
-function setStatus(id, message, type = "") {
-  const el = $(id);
-  if (!el) return;
-  el.textContent = message;
-  el.className = `status-line ${type}`;
 }
 
 function progressStageLabel(stage) {
@@ -171,13 +107,6 @@ function updateRankingProgress(progress) {
       .map((item) => `<li>${escapeHtml(item)}</li>`)
       .join("");
   }
-}
-
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, options);
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || response.statusText);
-  return payload;
 }
 
 function hashText(value) {

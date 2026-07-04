@@ -45,6 +45,10 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 ## Frontend Map
 
 - `public/app.js`: current browser implementation for ranking, calendar, financials, and research pages.
+- `public/js/core/state.js`: shared browser state used across pages.
+- `public/js/core/dom.js`: DOM lookup, HTML escaping, and status-line helpers.
+- `public/js/core/api.js`: browser JSON fetch helper.
+- `public/js/core/format.js`: shared date and percentage formatting helpers.
 - `public/styles.css`: current shared and page-specific styles.
 - `public/*.html`: static page shells.
 - `public/vendor/echarts.min.js`: local chart library used by `financials.html`.
@@ -52,7 +56,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 Target frontend split:
 
 - `public/js/main.js`: page bootstrap.
-- `public/js/core/`: API client, DOM helpers, formatting, shared state helpers.
+- `public/js/core/`: API client, DOM helpers, formatting, shared state helpers. The first core modules already live here.
 - `public/js/pages/ranking/`: ranking table, diagnostics, progress stream, controls.
 - `public/js/pages/calendar/`: calendar grid, day panel, profile translation.
 - `public/js/pages/financials/`: cards, charts, table, AI panel.
