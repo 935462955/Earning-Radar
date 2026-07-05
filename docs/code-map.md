@@ -74,6 +74,7 @@ Shared ticker lookup:
 - `src/features/financials/points.js`: shared financial point sorting, period labels, analysis value/change snapshots, and ranking raw-metric assembly from normalized points.
 - `src/features/financials/ashareData.js`: Eastmoney A-share financial statement rows, HSF10 balance-sheet detail fetch, report-date market-cap alignment, latest market cap, and shareholder trend data.
 - `src/features/financials/asharePoints.js`: A-share report-date parsing, Eastmoney percentage parsing, financial row merging, point normalization, and single-quarter derivation.
+- `src/features/financials/service.js`: CN/US financial data orchestration, cache read/write, A-share statement assembly, US SEC companyfacts assembly, market-cap attachment, and public `getFinancials` dispatch.
 - `src/features/financials/usFacts.js`: US SEC companyfacts concept mapping, fiscal-period inference, annual/quarterly fact selection, YTD/Q4 derivation, shares outstanding, market-cap attachment, and point normalization.
 - `src/features/us/prices.js`: Nasdaq historical-price parsing and fetch for US financial market-cap alignment and announcement reaction windows.
 - `src/features/analysis/cache.js`: financial AI analysis cache symbol normalization, exact/latest cache naming, and offline cache lookup/migration.
