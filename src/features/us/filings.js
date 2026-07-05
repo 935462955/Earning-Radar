@@ -58,6 +58,19 @@ function latestFormalFilingAfter(filings = [], releaseFiling, range) {
   );
 }
 
+function findFilingForAccessions(filings, accessions, range) {
+  const set = new Set(accessions);
+  return (
+    filings.find(
+      (filing) =>
+        set.has(filing.accessionNumber) &&
+        inDateRange(filing.filingDate, range.start, range.today)
+    ) ||
+    latestRankingFiling(filings, range) ||
+    null
+  );
+}
+
 module.exports = {
   RESULT_FORMS,
   EARNINGS_RELEASE_FORMS,
@@ -66,5 +79,6 @@ module.exports = {
   inDateRange,
   latestRankingFiling,
   latestEarningsReleaseFilings,
-  latestFormalFilingAfter
+  latestFormalFilingAfter,
+  findFilingForAccessions
 };

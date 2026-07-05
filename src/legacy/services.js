@@ -115,7 +115,8 @@ const {
   inDateRange,
   latestRankingFiling,
   latestEarningsReleaseFilings,
-  latestFormalFilingAfter
+  latestFormalFilingAfter,
+  findFilingForAccessions
 } = require("../features/us/filings");
 const { parseEarningsReleaseFiling } = require("../features/us/earningsRelease");
 const { METRICS } = require("../features/us/metrics");
@@ -459,19 +460,6 @@ function latestDate(values = []) {
   return values
     .filter(Boolean)
     .sort((a, b) => String(b).localeCompare(String(a)))[0] || "";
-}
-
-function findFilingForAccessions(filings, accessions, range) {
-  const set = new Set(accessions);
-  return (
-    filings.find(
-      (filing) =>
-        set.has(filing.accessionNumber) &&
-        inDateRange(filing.filingDate, range.start, range.today)
-    ) ||
-    latestRankingFiling(filings, range) ||
-    null
-  );
 }
 
 async function resolveCandidateFiling(candidate, range, force, diagnostics) {
