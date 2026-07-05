@@ -39,6 +39,7 @@ Shared ticker lookup:
 - `src/features/ranking/ranges.js`: ranking quarter/reporting-frame helpers and recent disclosure lookback windows.
 - `src/features/ranking/scoring.js`: shared ranking growth, margin, number display, scoring, custom finding, and metric payload helpers.
 - `src/features/ranking/signals.js`: ranking signal regex catalog, custom keyword matching, evidence context extraction, and signal de-duplication.
+- `src/features/ranking/textScan.js`: SEC text document selection, text fetch/strip, ranking signal scan, and scan diagnostics.
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
 - `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
 - `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
