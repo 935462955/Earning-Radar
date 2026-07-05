@@ -60,6 +60,7 @@ Shared ticker lookup:
 - `src/features/us/market.js`: US stock quote links and SEC filing URL builders.
 - `src/features/us/metrics.js`: SEC/XBRL concept mapping for US ranking metrics.
 - `src/features/us/releaseTables.js`: earnings-release HTML table row extraction and numeric cell parsing.
+- `src/features/calendar/shared.js`: cross-market calendar month bounds, by-date event grouping, event counting, and reusable event sorting helpers.
 - `src/features/calendar/us.js`: Nasdaq earnings calendar daily fetch/cache, monthly calendar payloads, ranking calendar universe discovery, and next-earnings lookahead.
 - `src/features/calendar/ashare.js`: Eastmoney A-share earnings calendar service, default month discovery, appointments, performance forecasts, quote enrichment, and event shaping.
 - `src/features/financials/metrics.js`: shared financial metric catalog, fiscal period labels, and free-cash-flow calculation.

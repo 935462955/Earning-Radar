@@ -10,19 +10,10 @@ const { sourceSet } = require("../../core/collections");
 const { toDateOnly, addDays, dateRange } = require("../../core/date");
 const { normalizeTicker } = require("../../core/symbols");
 const { stockUrl, usStockLinks } = require("../us/market");
+const { monthDays, countCalendarEvents } = require("./shared");
 
 function emitProgress(progress, stage, message, detail = {}) {
   if (typeof progress === "function") progress({ stage, message, detail });
-}
-
-function monthDays(month) {
-  const [year, monthIndex] = month.split("-").map(Number);
-  const start = new Date(Date.UTC(year, monthIndex - 1, 1));
-  const days = [];
-  for (let day = start; day.getUTCMonth() === monthIndex - 1; day = addDays(day, 1)) {
-    days.push(toDateOnly(day));
-  }
-  return days;
 }
 
 function cleanNasdaqRow(row, date) {
@@ -225,7 +216,7 @@ async function getCalendar(month, force = false) {
   for (const result of dayResults) {
     if (result?.date) byDate[result.date] = result.rows || [];
   }
-  const totalEvents = Object.values(byDate).reduce((sum, rows) => sum + rows.length, 0);
+  const totalEvents = countCalendarEvents(byDate);
   const payload = {
     month: normalizedMonth,
     generatedAt: new Date().toISOString(),

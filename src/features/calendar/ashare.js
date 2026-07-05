@@ -1,7 +1,7 @@
 const { CALENDAR_TTL } = require("../../config/serviceSettings");
 const { cachedEastmoneyJson, eastmoneyDataUrl, fetchEastmoneyPaged } = require("../../clients/eastmoney");
 const { readCache, writeCache } = require("../../core/cache");
-const { toDateOnly, parseDate, addDays, ashareDate } = require("../../core/date");
+const { toDateOnly, ashareDate } = require("../../core/date");
 const { isAshareRow } = require("../ashare/filters");
 const {
   ashareMarketCapDisplay,
@@ -22,6 +22,13 @@ const {
   fetchAshareReportNoticeMap
 } = require("../ashare/reportNotices");
 const { fetchAsharePerformanceNoticeMap } = require("../ashare/forecastData");
+const {
+  monthDateBounds,
+  addCalendarEvent,
+  countCalendarEvents,
+  sortCalendarEvents,
+  compareEventsByMarketCapDesc
+} = require("./shared");
 
 const ASHARE_CALENDAR_VERSION = 4;
 
@@ -52,10 +59,7 @@ async function getAshareCalendar(month, force = false) {
     if (cached) return { ...cached, cache: "hit" };
   }
   const startedAt = Date.now();
-  const start = `${normalizedMonth}-01`;
-  const [year, monthIndex] = normalizedMonth.split("-").map(Number);
-  const end = toDateOnly(new Date(Date.UTC(year, monthIndex, 0)));
-  const endPlusOne = toDateOnly(addDays(parseDate(end), 1));
+  const { start, end, endPlusOne } = monthDateBounds(normalizedMonth);
   const appointmentRowsRaw = (
     await fetchEastmoneyPaged(
       "RPT_PUBLIC_BS_APPOIN",
@@ -131,8 +135,7 @@ async function getAshareCalendar(month, force = false) {
       status,
       calendarLabel: notice ? "财报PDF" : "预约页"
     };
-    if (!byDate[date]) byDate[date] = [];
-    byDate[date].push(event);
+    addCalendarEvent(byDate, event, date);
   }
   for (const row of forecastRows) {
     const forecastKey = ashareForecastGroupKey(row);
@@ -173,13 +176,10 @@ async function getAshareCalendar(month, force = false) {
       eventSummary: row.PREDICT_CONTENT || "",
       eventReason: row.CHANGE_REASON_EXPLAIN || ""
     };
-    if (!byDate[date]) byDate[date] = [];
-    byDate[date].push(event);
+    addCalendarEvent(byDate, event, date);
   }
-  for (const events of Object.values(byDate)) {
-    events.sort((a, b) => Number(String(b.marketCap).replace(/[^0-9.-]/g, "")) - Number(String(a.marketCap).replace(/[^0-9.-]/g, "")));
-  }
-  const totalEvents = Object.values(byDate).reduce((sum, events) => sum + events.length, 0);
+  sortCalendarEvents(byDate, compareEventsByMarketCapDesc);
+  const totalEvents = countCalendarEvents(byDate);
   const payload = {
     market: "cn",
     month: normalizedMonth,
