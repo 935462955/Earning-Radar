@@ -35,6 +35,7 @@ This project is being refactored in small, verifiable steps. The current split k
 Shared ticker lookup:
 
 - `src/features/ranking/constants.js`: ranking diagnostics and signal-pattern cache version constants.
+- `src/features/ranking/candidates.js`: ranking candidate disclosure-time sorting, bright-row filtering, and analysis cache key generation.
 - `src/features/ranking/diagnostics.js`: ranking diagnostics object creation, candidate summaries, count aggregation, and diagnostic delta merging.
 - `src/features/ranking/options.js`: ranking query-string option parsing, custom keyword parsing, focus-company parsing, and cache fingerprinting.
 - `src/features/ranking/ranges.js`: ranking quarter/reporting-frame helpers and recent disclosure lookback windows.
