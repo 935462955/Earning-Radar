@@ -78,6 +78,7 @@ Shared ticker lookup:
 - `src/features/us/prices.js`: Nasdaq historical-price parsing and fetch for US financial market-cap alignment and announcement reaction windows.
 - `src/features/analysis/cache.js`: financial AI analysis cache symbol normalization, exact/latest cache naming, and offline cache lookup/migration.
 - `src/features/analysis/context.js`: financial AI analysis context shaping, evidence/external context compaction, stable input hashing, and response schema definition.
+- `src/features/research/sources.js`: research URL/manual/search source parsing, HTML/PDF text extraction, source impact scoring, search discovery, analysis context shaping, and response schema definition.
 
 ## Backend Core Utilities
 
