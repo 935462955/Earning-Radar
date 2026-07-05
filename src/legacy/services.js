@@ -94,6 +94,7 @@ const {
 const {
   compactAnalysisText,
   stableAnalysisInputForHash,
+  hasMeaningfulContext,
   buildFinancialAnalysisContext
 } = require("../features/analysis/context");
 const {
@@ -1919,16 +1920,6 @@ function externalAnalysisContext(financials, profile) {
     missingContextPolicy:
       "如果 macroPolicy 或 industryView 的 status 为 partial，必须说明这是默认框架而非实时外部结论；companyOverride 为空时不能凭空判断公司竞争格局。"
   };
-}
-
-function hasMeaningfulContext(value) {
-  if (value == null) return false;
-  if (typeof value === "string") return value.trim().length > 0;
-  if (Array.isArray(value)) return value.some(hasMeaningfulContext);
-  if (typeof value === "object") {
-    return Object.entries(value).some(([key, item]) => key !== "key" && hasMeaningfulContext(item));
-  }
-  return Boolean(value);
 }
 
 const ANALYSIS_EVIDENCE_PATTERNS = [

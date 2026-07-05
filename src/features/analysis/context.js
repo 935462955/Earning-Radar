@@ -104,6 +104,16 @@ function stableAnalysisInputForHash(value) {
     }, {});
 }
 
+function hasMeaningfulContext(value) {
+  if (value == null) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.some(hasMeaningfulContext);
+  if (typeof value === "object") {
+    return Object.entries(value).some(([key, item]) => key !== "key" && hasMeaningfulContext(item));
+  }
+  return Boolean(value);
+}
+
 function buildFinancialAnalysisContext(financials, extras = {}) {
   const quarterlyPoints = Array.isArray(financials.quarterly) ? financials.quarterly : [];
   const annualPoints = Array.isArray(financials.annual) ? financials.annual : [];
@@ -232,6 +242,7 @@ module.exports = {
   compactExternalContextSection,
   compactExternalContextForAnalysis,
   stableAnalysisInputForHash,
+  hasMeaningfulContext,
   buildFinancialAnalysisContext,
   financialAnalysisResponseSchema
 };
