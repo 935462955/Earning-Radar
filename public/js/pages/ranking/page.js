@@ -1,23 +1,13 @@
 import { fetchJson } from "../../core/api.js";
-import { $, escapeHtml, setStatus } from "../../core/dom.js";
-import { formatDateTime, pctPoint } from "../../core/format.js";
+import { $, setStatus } from "../../core/dom.js";
+import { formatDateTime } from "../../core/format.js";
 import {
-  financialsUrl,
   isAshareMarket,
   rankingEndpoint,
   rankingStreamEndpoint
 } from "../../core/market.js";
 import { state } from "../../core/state.js";
-import { primaryStockUrl, stockLinksHtml } from "../../core/stockLinks.js";
 import { rankingCacheLabel, readLocalRankingCache, writeLocalRankingCache } from "./cache.js";
-import {
-  announcementPreviewCell,
-  announcementReactionCell,
-  metricGrowthCell,
-  metricQoqLine,
-  nextEarningsCell,
-  rowSignalChips
-} from "./cells.js";
 import {
   closeRankingProgressStream,
   hideRankingProgress,
@@ -28,10 +18,9 @@ import {
 import { persistAnalysisOptions, rankingQuery, restoreAnalysisOptions } from "./options.js";
 import { renderDiagnostics } from "./diagnostics.js";
 import { filteredRankingRows, normalizeSearchText } from "./filters.js";
+import { renderRankingTable } from "./table.js";
 import {
-  scrollRankingTableToTop,
   setRankingSortState,
-  sortedRankingRows,
   updateSortIndicators
 } from "./sort.js";
 
@@ -92,79 +81,7 @@ function renderRanking(payload, options = {}) {
   $("#summary-hot").textContent = rowsToDisplay.filter((row) => row.highlight).length;
   $("#summary-cache").textContent = rankingCacheLabel(payload.cache);
   renderDiagnostics(payload);
-
-  const body = $("#ranking-body");
-  if (!payload.rows.length) {
-    body.innerHTML = '<tr><td colspan="12" class="empty-cell">当前股票池暂无符合条件的财报。</td></tr>';
-    return;
-  }
-  if (!rowsToDisplay.length) {
-    body.innerHTML =
-      '<tr><td colspan="12" class="empty-cell">未找到匹配指定公司的结果；清空“指定公司”后可查看全部。</td></tr>';
-    return;
-  }
-
-  updateSortIndicators();
-  body.innerHTML = sortedRankingRows(rowsToDisplay)
-    .map((row, index) => {
-      const revenue = metricGrowthCell(row.metrics.revenue);
-      const netIncome = metricGrowthCell(row.metrics.netIncome);
-      const margin = [
-        row.metrics.grossMarginDelta != null ? `毛 ${pctPoint(row.metrics.grossMarginDelta)}` : "",
-        row.metrics.operatingMarginDelta != null ? `营 ${pctPoint(row.metrics.operatingMarginDelta)}` : ""
-      ]
-        .filter(Boolean)
-        .join(" / ");
-      const reasons = row.reasons?.length
-        ? `<div class="reasons">${row.reasons.map(escapeHtml).join(" · ")}</div>`
-        : "";
-      const disclosureTiming = row.filing?.disclosureTiming || {};
-      const disclosureTimingText =
-        disclosureTiming.label && disclosureTiming.label !== "未知"
-          ? `<div class="muted">公告 ${escapeHtml(disclosureTiming.time || "")} ${escapeHtml(disclosureTiming.label)}</div>`
-          : "";
-      return `<tr class="${row.highlight ? "is-hot" : ""}">
-        <td class="rank-cell">${index + 1}</td>
-        <td>
-          <div class="company-cell">
-            <a href="${escapeHtml(primaryStockUrl(row, payload.market))}" target="_blank" rel="noreferrer">${escapeHtml(
-        row.symbol
-      )}</a>
-            ${row.forced ? '<span class="manual-badge">指定</span>' : ""}
-            ${row.highlight ? '<span class="hot-badge">高景气</span>' : ""}
-          </div>
-          <div class="muted">${escapeHtml(row.name)}</div>
-        </td>
-        <td>
-          <div class="score-bar" style="--score:${row.score}">
-            <strong>${row.score}</strong>
-          </div>
-          ${reasons}
-        </td>
-        <td>
-          <div>${escapeHtml(row.filing.form)} · ${escapeHtml(row.filing.reportDate || "--")}</div>
-          <div class="muted">提交 ${escapeHtml(row.filing.filingDate)}</div>
-          ${disclosureTimingText}
-        </td>
-        <td>${nextEarningsCell(row.nextEarnings)}</td>
-        <td>${announcementPreviewCell(row.announcementPreview)}</td>
-        <td>${announcementReactionCell(row.announcementReaction)}</td>
-        <td>${revenue}<div class="muted">${escapeHtml(row.metrics.revenue?.current?.display || "")}</div></td>
-        <td>${netIncome}<div class="muted">${escapeHtml(row.metrics.netIncome?.current?.display || "")}</div>${metricQoqLine(row.metrics.netIncome)}</td>
-        <td>${margin || '<span class="muted">--</span>'}</td>
-        <td><div class="signal-list">${rowSignalChips(row)}</div></td>
-        <td class="link-cell">
-          ${stockLinksHtml(row)}
-          <a href="${escapeHtml(row.filing.url)}" target="_blank" rel="noreferrer">${row.sourceType === "forecast" ? "预告" : "财报"}</a>
-          <a href="${escapeHtml(financialsUrl(row.symbol, payload.market, row.name))}" target="_blank" rel="noreferrer">财务分析</a>
-        </td>
-      </tr>`;
-    })
-    .join("");
-
-  if (options.scrollToTop) {
-    requestAnimationFrame(scrollRankingTableToTop);
-  }
+  renderRankingTable(payload, rowsToDisplay, options);
 }
 
 function rankingTimingText(payload) {
@@ -345,5 +262,4 @@ export function initRanking() {
   updateSortIndicators();
   loadRanking(false);
 }
-
 
