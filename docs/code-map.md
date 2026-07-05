@@ -25,9 +25,9 @@ This project is being refactored in small, verifiable steps. The current split k
 | A-share ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getAshareRankings` and Eastmoney helpers | `src/features/ranking/cn/` |
 | Earnings calendars | `src/features/calendar/index.js` | `src/features/calendar/us.js` for US, `src/legacy/services.js` for A-share | `src/features/calendar/` |
 | Company profiles | `src/features/companyProfiles/index.js` | `src/features/companyProfiles/service.js` | `src/features/companyProfiles/` |
-| Financial statements | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancials`, `getUsFinancials`, `getAshareFinancials` | `src/features/financials/` |
-| Financial AI analysis | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancialLlmAnalysis` and evidence/context helpers | `src/features/analysis/` |
-| Research radar | `src/features/research/index.js` | `src/legacy/services.js` `getResearchAnalysis` | `src/features/research/` |
+| Financial statements | `src/features/financials/index.js` | `src/features/financials/service.js` | `src/features/financials/` |
+| Financial AI analysis | `src/features/financials/index.js` | `src/features/financials/analysisService.js` plus `src/features/analysis/*` helpers | `src/features/analysis/` |
+| Research radar | `src/features/research/index.js` | `src/features/research/service.js` plus `src/features/research/sources.js` | `src/features/research/` |
 | Translation | `src/features/translation/index.js` | `src/features/translation/service.js` | `src/features/translation/` |
 | Status | `src/features/status/index.js` | `src/config/runtime.js` + `src/features/universe/index.js` | `src/features/status/` |
 | Universe config | `src/features/universe/index.js` | `config/universe.json` via `src/core/jsonFile.js` | `src/features/universe/` |
@@ -75,6 +75,7 @@ Shared ticker lookup:
 - `src/features/financials/ashareData.js`: Eastmoney A-share financial statement rows, HSF10 balance-sheet detail fetch, report-date market-cap alignment, latest market cap, and shareholder trend data.
 - `src/features/financials/asharePoints.js`: A-share report-date parsing, Eastmoney percentage parsing, financial row merging, point normalization, and single-quarter derivation.
 - `src/features/financials/service.js`: CN/US financial data orchestration, cache read/write, A-share statement assembly, US SEC companyfacts assembly, market-cap attachment, and public `getFinancials` dispatch.
+- `src/features/financials/analysisService.js`: financial AI analysis orchestration, exact/latest cache handling, evidence/context assembly, provider invocation, and response packaging.
 - `src/features/financials/usFacts.js`: US SEC companyfacts concept mapping, fiscal-period inference, annual/quarterly fact selection, YTD/Q4 derivation, shares outstanding, market-cap attachment, and point normalization.
 - `src/features/us/prices.js`: Nasdaq historical-price parsing and fetch for US financial market-cap alignment and announcement reaction windows.
 - `src/features/analysis/cache.js`: financial AI analysis cache symbol normalization, exact/latest cache naming, and offline cache lookup/migration.

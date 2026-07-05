@@ -2,7 +2,6 @@ const { PORT, SEC_USER_AGENT } = require("../config/runtime");
 const {
   PROFILE_TTL,
   RANKING_TTL,
-  LLM_ANALYSIS_TTL,
   ANALYSIS_CACHE_TTL,
   RELEASE_CANDIDATE_CACHE_TTL,
   NEXT_EARNINGS_LOOKAHEAD_DAYS,
@@ -64,29 +63,6 @@ const {
   getUsCompanyProfiles: getCompanyProfiles,
   getAshareCompanyProfiles
 } = require("../features/companyProfiles/service");
-const {
-  stableAnalysisInputForHash,
-  buildFinancialAnalysisContext
-} = require("../features/analysis/context");
-const {
-  financialAnalysisCacheSymbol,
-  financialAnalysisExactCacheName,
-  financialAnalysisLegacyExactCacheName,
-  financialAnalysisLatestCacheName,
-  readAnyFinancialAnalysisCache
-} = require("../features/analysis/cache");
-const {
-  ANALYSIS_PROVIDER,
-  callConfiguredFinancialAnalysisProvider
-} = require("../features/analysis/providers");
-const {
-  buildAnalysisEvidencePackage
-} = require("../features/analysis/evidence");
-const {
-  getFinancialCompanyContext,
-  externalAnalysisContext,
-  supplementExternalAnalysisContext
-} = require("../features/analysis/externalContext");
 const {
   sortFinancialPoints,
   rawMetricsFromFinancialPoints
@@ -168,7 +144,7 @@ const {
 const { usStockLinks, stockUrl, secFilingUrl } = require("../features/us/market");
 const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
-const { hashKey, readCache, writeCache } = require("../core/cache");
+const { readCache, writeCache } = require("../core/cache");
 const { toDateOnly, parseDate, addDays, dateRange, latestDate, ashareDate } = require("../core/date");
 const { emitProgress } = require("../core/progress");
 const { normalizeTicker, cikPad } = require("../core/symbols");
@@ -1050,78 +1026,6 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
   return { ...payload, cache: "fresh" };
 }
 
-async function getFinancialLlmAnalysis(market, symbol, force = false, options = {}) {
-  if (options.cacheOnly) {
-    const cached = await readAnyFinancialAnalysisCache(market, symbol);
-    return cached || {
-      status: "missing",
-      market,
-      symbol: financialAnalysisCacheSymbol(symbol),
-      message: "这只股票还没有离线 AI 分析缓存"
-    };
-  }
-  const financials = await getFinancials(market, symbol, false);
-  const profile = await getFinancialCompanyContext(financials);
-  const externalContext = await supplementExternalAnalysisContext(
-    financials,
-    profile,
-    externalAnalysisContext(financials, profile),
-    force
-  );
-  const evidencePackage = await buildAnalysisEvidencePackage(financials, profile, force, externalContext);
-  const context = buildFinancialAnalysisContext(financials, {
-    profile,
-    externalContext,
-    evidencePackage
-  });
-  const inputHash = hashKey(JSON.stringify(stableAnalysisInputForHash(context)));
-  const cacheName = financialAnalysisExactCacheName(ANALYSIS_PROVIDER, market, symbol, inputHash);
-  if (!force) {
-    const cached = await readCache(cacheName, LLM_ANALYSIS_TTL);
-    if (cached) {
-      await writeCache(financialAnalysisLatestCacheName(market, symbol), cached);
-      return { ...cached, cache: "hit", cacheMode: "exact" };
-    }
-    const legacyCacheName = financialAnalysisLegacyExactCacheName(ANALYSIS_PROVIDER, market, symbol, inputHash);
-    const legacyCached = await readCache(legacyCacheName, LLM_ANALYSIS_TTL);
-    if (legacyCached) {
-      await writeCache(cacheName, legacyCached);
-      await writeCache(financialAnalysisLatestCacheName(market, symbol), legacyCached);
-      return { ...legacyCached, cache: "hit", cacheMode: "legacy-exact" };
-    }
-  }
-  const providerResult = await callConfiguredFinancialAnalysisProvider(context);
-  if (providerResult.disabled) {
-    return {
-      status: "disabled",
-      provider: ANALYSIS_PROVIDER,
-      generatedAt: new Date().toISOString(),
-      message: providerResult.message,
-      setup: providerResult.setup
-    };
-  }
-  const payload = {
-    status: "ok",
-    provider: providerResult.provider,
-    model: providerResult.model,
-    generatedAt: new Date().toISOString(),
-    inputHash,
-    market,
-    symbol: financials.symbol,
-    name: financials.name,
-    latestPeriod: context.latestPeriod,
-    periodType: context.periodType,
-    source: financials.source,
-    accuracyNotes: financials.accuracyNotes || [],
-    evidencePackage,
-    analysis: providerResult.analysis,
-    cache: "fresh"
-  };
-  await writeCache(cacheName, payload);
-  await writeCache(financialAnalysisLatestCacheName(market, symbol), payload);
-  return payload;
-}
-
 async function getAshareRankings(force = false, options = parseRankingOptions(), progress = null) {
   const startedAt = Date.now();
   const range = recentDisclosureRange();
@@ -1391,6 +1295,5 @@ module.exports = {
   getCompanyProfiles,
   getAshareCompanyProfiles,
   getFinancials,
-  getFinancialLlmAnalysis,
   loadUniverse
 };

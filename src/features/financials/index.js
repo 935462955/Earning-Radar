@@ -1,5 +1,5 @@
 const { getFinancials } = require("./service");
-const { getFinancialLlmAnalysis } = require("../../legacy/services");
+const { getFinancialLlmAnalysis } = require("./analysisService");
 
 module.exports = {
   getFinancials,
