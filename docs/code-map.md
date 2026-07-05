@@ -20,10 +20,10 @@ This project is being refactored in small, verifiable steps. The current split k
 ## Backend Feature Boundaries
 
 | Feature | Current route entrypoint | Current implementation | Target internal module |
-| --- | --- | --- |
+| --- | --- | --- | --- |
 | US ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getRankings` and related SEC helpers | `src/features/ranking/us/` |
-| A-share ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getAshareRankings` and Eastmoney helpers | `src/features/ranking/cn/` |
-| Earnings calendars | `src/features/calendar/index.js` | `src/features/calendar/us.js` for US, `src/legacy/services.js` for A-share | `src/features/calendar/` |
+| A-share ranking | `src/features/ranking/index.js` | `src/features/ranking/ashareService.js` plus `src/features/ashare/*` helpers | `src/features/ranking/cn/` |
+| Earnings calendars | `src/features/calendar/index.js` | `src/features/calendar/us.js` and `src/features/calendar/ashare.js` | `src/features/calendar/` |
 | Company profiles | `src/features/companyProfiles/index.js` | `src/features/companyProfiles/service.js` | `src/features/companyProfiles/` |
 | Financial statements | `src/features/financials/index.js` | `src/features/financials/service.js` | `src/features/financials/` |
 | Financial AI analysis | `src/features/financials/index.js` | `src/features/financials/analysisService.js` plus `src/features/analysis/*` helpers | `src/features/analysis/` |
@@ -35,6 +35,7 @@ This project is being refactored in small, verifiable steps. The current split k
 Shared ticker lookup:
 
 - `src/features/ranking/constants.js`: ranking diagnostics and signal-pattern cache version constants.
+- `src/features/ranking/ashareService.js`: A-share ranking orchestration, including recent actual-report/forecast source assembly, shared scoring selection, announcement/PDF enrichment, and diagnostics packaging.
 - `src/features/ranking/candidates.js`: ranking candidate disclosure-time sorting, bright-row filtering, and analysis cache key generation.
 - `src/features/ranking/diagnostics.js`: ranking diagnostics object creation, candidate summaries, count aggregation, and diagnostic delta merging.
 - `src/features/ranking/options.js`: ranking query-string option parsing, custom keyword parsing, focus-company parsing, and cache fingerprinting.
@@ -67,7 +68,7 @@ Shared ticker lookup:
 - `src/features/us/market.js`: US stock quote links and SEC filing URL builders.
 - `src/features/us/metrics.js`: SEC/XBRL concept mapping for US ranking metrics.
 - `src/features/us/releaseTables.js`: earnings-release HTML table row extraction and numeric cell parsing.
-- `src/features/calendar/shared.js`: cross-market calendar month bounds, by-date event grouping, event counting, and reusable event sorting helpers.
+- `src/features/calendar/shared.js`: cross-market calendar month bounds, by-date event grouping, event counting, next-earnings empty-state payloads, and reusable event sorting helpers.
 - `src/features/calendar/us.js`: Nasdaq earnings calendar daily fetch/cache, monthly calendar payloads, ranking calendar universe discovery, and next-earnings lookahead.
 - `src/features/calendar/ashare.js`: Eastmoney A-share earnings calendar service, default month discovery, appointments, performance forecasts, quote enrichment, and event shaping.
 - `src/features/financials/metrics.js`: shared financial metric catalog, fiscal period labels, and free-cash-flow calculation.

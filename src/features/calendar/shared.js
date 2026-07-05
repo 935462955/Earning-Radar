@@ -29,6 +29,17 @@ function countCalendarEvents(byDate = {}) {
   return Object.values(byDate).reduce((sum, events) => sum + events.length, 0);
 }
 
+function emptyNextEarnings(source, note = "") {
+  return {
+    date: "",
+    reportDate: "",
+    label: "",
+    source,
+    status: "not-found",
+    note
+  };
+}
+
 function marketCapDisplayNumber(value) {
   return Number(String(value || "").replace(/[^0-9.-]/g, ""));
 }
@@ -49,6 +60,7 @@ module.exports = {
   monthDateBounds,
   addCalendarEvent,
   countCalendarEvents,
+  emptyNextEarnings,
   marketCapDisplayNumber,
   compareEventsByMarketCapDesc,
   sortCalendarEvents

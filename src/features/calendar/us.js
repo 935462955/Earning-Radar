@@ -11,7 +11,7 @@ const { toDateOnly, addDays, dateRange } = require("../../core/date");
 const { emitProgress } = require("../../core/progress");
 const { normalizeTicker } = require("../../core/symbols");
 const { stockUrl, usStockLinks } = require("../us/market");
-const { monthDays, countCalendarEvents } = require("./shared");
+const { monthDays, countCalendarEvents, emptyNextEarnings } = require("./shared");
 
 function cleanNasdaqRow(row, date) {
   const symbol = normalizeTicker(row.symbol || "");
@@ -44,17 +44,6 @@ async function fetchCalendarDay(date, force = false) {
   const result = { date, rows, fetchedAt: new Date().toISOString() };
   await writeCache(cacheName, result);
   return { ...result, cache: "fresh", apiCalls: 1 };
-}
-
-function emptyNextEarnings(source, note = "") {
-  return {
-    date: "",
-    reportDate: "",
-    label: "",
-    source,
-    status: "not-found",
-    note
-  };
 }
 
 function upcomingDateWindow(days = NEXT_EARNINGS_LOOKAHEAD_DAYS) {

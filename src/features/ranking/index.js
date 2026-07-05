@@ -1,8 +1,6 @@
 const { parseRankingOptions } = require("./options");
-const {
-  getRankings,
-  getAshareRankings
-} = require("../../legacy/services");
+const { getRankings } = require("../../legacy/services");
+const { getAshareRankings } = require("./ashareService");
 
 module.exports = {
   parseRankingOptions,
