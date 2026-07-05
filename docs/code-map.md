@@ -126,7 +126,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 
 ## Frontend Map
 
-- `public/app.js`: current browser bootstrap plus remaining ranking, calendar, and financials page orchestration.
+- `public/app.js`: current browser bootstrap plus remaining ranking and calendar page orchestration.
 - `public/js/core/state.js`: shared browser state used across pages.
 - `public/js/core/dom.js`: DOM lookup, HTML escaping, and status-line helpers.
 - `public/js/core/api.js`: browser JSON fetch helper.
@@ -140,6 +140,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/pages/ranking/progress.js`: ranking progress panel and EventSource progress labels.
 - `public/js/pages/calendar/helpers.js`: calendar/date, market-cap, profile text, and expansion helpers.
 - `public/js/pages/financials/helpers.js`: financial page params, metric formatting, point selection, and ECharts option helpers.
+- `public/js/pages/financials/page.js`: financial page event binding, summary cards, charts, table, AI panel, and financials API calls.
 - `public/js/pages/research/page.js`: research page event binding, source/result rendering, and research-analysis API calls.
 - `public/styles.css`: current shared and page-specific styles.
 - `public/*.html`: static page shells.
@@ -151,7 +152,7 @@ Target frontend split:
 - `public/js/core/`: API client, DOM helpers, formatting, market routing, stock links, shared state helpers. The first core modules already live here.
 - `public/js/pages/ranking/`: ranking table, diagnostics, progress stream, controls. Several helper modules already live here; page orchestration still remains in `public/app.js`.
 - `public/js/pages/calendar/`: calendar grid, day panel, profile translation. Shared helpers already live here; page orchestration still remains in `public/app.js`.
-- `public/js/pages/financials/`: cards, charts, table, AI panel. Calculation and chart-option helpers already live here; page orchestration still remains in `public/app.js`.
+- `public/js/pages/financials/`: cards, charts, table, AI panel. Page orchestration now lives in `page.js`; calculations and chart-option helpers live in `helpers.js`.
 - `public/js/pages/research/`: research input, source cards, AI result rendering. Page orchestration now lives in `page.js`.
 
 ## Developer Tooling
