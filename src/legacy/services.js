@@ -68,6 +68,14 @@ const {
   SIGNAL_PATTERN_VERSION
 } = require("../features/ranking/constants");
 const {
+  sortDiagnosticsByFilingDate,
+  createRankingDiagnostics,
+  candidateSummary,
+  diagnosticsCounts,
+  mergeDiagnostics,
+  createCandidateDiagnosticsDelta
+} = require("../features/ranking/diagnostics");
+const {
   parseRankingOptions,
   rankingOptionsFingerprint
 } = require("../features/ranking/options");
@@ -449,18 +457,6 @@ function latestDate(values = []) {
     .sort((a, b) => String(b).localeCompare(String(a)))[0] || "";
 }
 
-function sortDiagnosticsByFilingDate(items) {
-  return [...items].sort((a, b) => {
-    const filingDiff = String(b.filingDate || "").localeCompare(String(a.filingDate || ""));
-    if (filingDiff !== 0) return filingDiff;
-    const calendarDiff = String(b.calendarDates?.[0] || "").localeCompare(
-      String(a.calendarDates?.[0] || "")
-    );
-    if (calendarDiff !== 0) return calendarDiff;
-    return String(a.symbol || "").localeCompare(String(b.symbol || ""));
-  });
-}
-
 function findFilingForAccessions(filings, accessions, range) {
   const set = new Set(accessions);
   return (
@@ -472,63 +468,6 @@ function findFilingForAccessions(filings, accessions, range) {
     latestRankingFiling(filings, range) ||
     null
   );
-}
-
-function createRankingDiagnostics() {
-  return {
-    version: RANKING_DIAGNOSTICS_VERSION,
-    calendarFetchFailures: [],
-    frameFetchFailures: [],
-    frameConceptUnavailable: [],
-    missingSymbols: [],
-    manualCompanyMissing: [],
-    noCurrentFrameFacts: [],
-    noPositiveScore: [],
-    notEnrichedDueLimit: [],
-    enrichFailures: [],
-    filingMissing: [],
-    filteredByDisclosureWindow: [],
-    textDocsMissing: [],
-    textScanFailures: [],
-    analysisCacheHits: 0,
-    analysisCacheMisses: 0,
-    counts: {}
-  };
-}
-
-function candidateSummary(candidate, reason = "") {
-  return {
-    symbol: candidate.symbol,
-    name: candidate.company?.name || candidate.name || candidate.symbol,
-    cik: candidate.cik || candidate.company?.cik || "",
-    sources: candidate.sources || [],
-    calendarDates: candidate.calendarDates || [],
-    metricScore: candidate.metricScore?.score ?? null,
-    filingDate: candidate.filing?.filingDate || "",
-    reportDate: candidate.filing?.reportDate || "",
-    reasons: candidate.metricScore?.reasons || [],
-    reason
-  };
-}
-
-function diagnosticsCounts(diagnostics) {
-  return {
-    calendarFetchFailures: diagnostics.calendarFetchFailures.length,
-    frameFetchFailures: diagnostics.frameFetchFailures.length,
-    frameConceptUnavailable: diagnostics.frameConceptUnavailable.length,
-    missingSymbols: diagnostics.missingSymbols.length,
-    manualCompanyMissing: diagnostics.manualCompanyMissing.length,
-    noCurrentFrameFacts: diagnostics.noCurrentFrameFacts.length,
-    noPositiveScore: diagnostics.noPositiveScore.length,
-    notEnrichedDueLimit: diagnostics.notEnrichedDueLimit.length,
-    enrichFailures: diagnostics.enrichFailures.length,
-    filingMissing: diagnostics.filingMissing.length,
-    filteredByDisclosureWindow: diagnostics.filteredByDisclosureWindow.length,
-    textDocsMissing: diagnostics.textDocsMissing.length,
-    textScanFailures: diagnostics.textScanFailures.length,
-    analysisCacheHits: diagnostics.analysisCacheHits,
-    analysisCacheMisses: diagnostics.analysisCacheMisses
-  };
 }
 
 async function resolveCandidateFiling(candidate, range, force, diagnostics) {
@@ -672,27 +611,6 @@ function analysisCacheName(candidate, range, frameInfo, options) {
     })
   );
   return `analysis-${frameInfo.frame}-${candidate.symbol}-${key}.json`;
-}
-
-function mergeDiagnostics(target, source = {}) {
-  const listKeys = [
-    "filingMissing",
-    "textDocsMissing",
-    "textScanFailures"
-  ];
-  for (const key of listKeys) {
-    if (Array.isArray(source[key]) && source[key].length) {
-      target[key].push(...source[key]);
-    }
-  }
-}
-
-function createCandidateDiagnosticsDelta() {
-  return {
-    filingMissing: [],
-    textDocsMissing: [],
-    textScanFailures: []
-  };
 }
 
 async function enrichFrameCandidate(candidate, range, force, diagnostics, options) {
