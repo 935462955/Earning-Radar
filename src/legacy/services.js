@@ -8,9 +8,6 @@ const {
   ANALYSIS_CACHE_TTL,
   RELEASE_CANDIDATE_CACHE_TTL,
   WEB_CONTEXT_TTL,
-  RESEARCH_ANALYSIS_TTL,
-  RESEARCH_DISCOVERY_RESULT_LIMIT,
-  RESEARCH_DISCOVERY_FETCH_LIMIT,
   NEXT_EARNINGS_LOOKAHEAD_DAYS,
   RANKING_DISCLOSURE_LOOKBACK_DAYS,
   EARNINGS_RELEASE_LOOKBACK_DAYS,
@@ -100,21 +97,11 @@ const {
 } = require("../features/analysis/cache");
 const {
   ANALYSIS_PROVIDER,
-  callConfiguredFinancialAnalysisProvider,
-  callConfiguredResearchAnalysisProvider
+  callConfiguredFinancialAnalysisProvider
 } = require("../features/analysis/providers");
 const {
   buildAnalysisEvidencePackage
 } = require("../features/analysis/evidence");
-const {
-  normalizeResearchUrl,
-  researchUrlInputItems,
-  parseResearchUrls,
-  trimResearchText,
-  fetchResearchUrlSource,
-  fetchResearchSearchSources,
-  buildResearchAnalysisContext
-} = require("../features/research/sources");
 const {
   mergeFinancialRows,
   normalizeAshareFinancialPoint,
@@ -1987,140 +1974,6 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
   return payload;
 }
 
-async function getResearchAnalysis(input = {}, force = false) {
-  const rawUrlValue = input.urls || input.sourceUrls || "";
-  const urls = parseResearchUrls(rawUrlValue);
-  const invalidUrlSources = researchUrlInputItems(rawUrlValue)
-    .filter((item) => !normalizeResearchUrl(item))
-    .slice(0, 12)
-    .map((item) => ({
-      type: "url",
-      url: item,
-      title: "无效链接",
-      status: "failed",
-      reason: "链接不是有效的 http/https URL",
-      charCount: 0,
-      textSample: ""
-    }));
-  const text = String(input.text || input.manualText || "").trim();
-  const focus = String(input.focus || input.keywords || "").trim();
-  const requestedAutoDiscover =
-    input.autoDiscover === true ||
-    input.autoDiscover === 1 ||
-    String(input.autoDiscover || "").toLowerCase() === "true";
-  const autoDiscover = requestedAutoDiscover || (!urls.length && !text && !focus);
-  const cacheInput = { urls, text, focus, autoDiscover };
-  const inputHash = hashKey(JSON.stringify(stableAnalysisInputForHash(cacheInput)));
-  const cacheName = `llm-research-analysis-v2-${ANALYSIS_PROVIDER}-${inputHash}.json`;
-  if (!force) {
-    const cached = await readCache(cacheName, RESEARCH_ANALYSIS_TTL);
-    if (cached) return { ...cached, cache: "hit" };
-  }
-
-  const urlSources = [
-    ...invalidUrlSources,
-    ...(await mapLimit(urls, 3, (url) => fetchResearchUrlSource(url, force)))
-  ];
-  const manualSource = text
-    ? [
-        {
-          type: "manual",
-          url: "",
-          title: "手动粘贴资料",
-          status: "ok",
-          reason: "",
-          sourceKind: "手动正文",
-          impactScore: null,
-          impactReasons: [],
-          charCount: text.length,
-          textSample: trimResearchText(text)
-        }
-      ]
-    : [];
-  const focusedDiscovery = Boolean(focus);
-  const discoveryResultLimit = focusedDiscovery
-    ? RESEARCH_DISCOVERY_RESULT_LIMIT
-    : Math.min(RESEARCH_DISCOVERY_RESULT_LIMIT, 12);
-  const discoveryFetchLimit = focusedDiscovery
-    ? RESEARCH_DISCOVERY_FETCH_LIMIT
-    : Math.min(RESEARCH_DISCOVERY_FETCH_LIMIT, 4);
-  const searchPayload = await fetchResearchSearchSources(focus, force, {
-    autoDiscover,
-    limit: autoDiscover ? discoveryResultLimit : 10
-  });
-  const discoveredCandidates = autoDiscover
-    ? searchPayload.sources
-        .filter((source) => normalizeResearchUrl(source.url))
-        .slice(0, discoveryFetchLimit)
-    : [];
-  const discoveredUrlSources = autoDiscover
-    ? await mapLimit(discoveredCandidates, 3, (source) =>
-        fetchResearchUrlSource(source.url, force, {
-          type: "discovered-url",
-          sourceKind: "自动发现正文",
-          title: source.title,
-          impactScore: source.impactScore,
-          impactReasons: source.impactReasons
-        })
-      )
-    : [];
-  const sources = [...urlSources, ...discoveredUrlSources, ...manualSource, ...searchPayload.sources];
-  const usableSources = sources.filter((source) => source.textSample && ["ok", "partial"].includes(source.status));
-  const generatedAt = new Date().toISOString();
-  if (!usableSources.length) {
-    return {
-      status: "error",
-      provider: ANALYSIS_PROVIDER,
-      generatedAt,
-      inputHash,
-      autoDiscover,
-      sources,
-      searches: searchPayload.searches || [],
-      message: autoDiscover
-        ? "自动搜索没有找到可分析的正文或摘要。可以输入研究主题缩小范围，或补充专业资料链接/正文。"
-        : "没有可分析的正文或搜索摘要。可以换专业资料链接，或把研报/公告正文粘贴到输入框。"
-    };
-  }
-
-  const context = buildResearchAnalysisContext({ urls, text, focus, autoDiscover }, sources, searchPayload.searches);
-  const providerResult = await callConfiguredResearchAnalysisProvider(context);
-  if (providerResult.disabled) {
-    return {
-      status: "disabled",
-      provider: ANALYSIS_PROVIDER,
-      generatedAt,
-      inputHash,
-      autoDiscover,
-      sources,
-      searches: searchPayload.searches || [],
-      message: providerResult.message,
-      setup: providerResult.setup
-    };
-  }
-
-  const payload = {
-    status: "ok",
-    provider: providerResult.provider,
-    model: providerResult.model,
-    generatedAt,
-    inputHash,
-    focus,
-    autoDiscover,
-    sourceCount: sources.length,
-    usableSourceCount: usableSources.length,
-    discoveredSourceCount: discoveredUrlSources.length,
-    discoveryNote: autoDiscover
-      ? "系统按来源权威、近期性、研报/PDF 特征、搜索排序和主题命中度自动发现资料；真实阅读量通常不可得。"
-      : "",
-    sources,
-    searches: searchPayload.searches || [],
-    analysis: providerResult.analysis,
-    cache: "fresh"
-  };
-  await writeCache(cacheName, payload);
-  return payload;
-}
-
 async function getAshareRankings(force = false, options = parseRankingOptions(), progress = null) {
   const startedAt = Date.now();
   const range = recentDisclosureRange();
@@ -2391,6 +2244,5 @@ module.exports = {
   getAshareCompanyProfiles,
   getFinancials,
   getFinancialLlmAnalysis,
-  getResearchAnalysis,
   loadUniverse
 };

@@ -1,4 +1,4 @@
-const { getResearchAnalysis } = require("../../legacy/services");
+const { getResearchAnalysis } = require("./service");
 
 module.exports = {
   getResearchAnalysis
