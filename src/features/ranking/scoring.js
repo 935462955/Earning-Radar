@@ -2,6 +2,7 @@ const {
   NET_INCOME_TURNAROUND_MIN_VALUE,
   NET_INCOME_TURNAROUND_MIN_MARGIN
 } = require("../../config/serviceSettings");
+const { formatNumber } = require("../../core/format");
 
 function growth(current, prior) {
   if (!current || !prior || !Number.isFinite(current.val) || !Number.isFinite(prior.val)) {
@@ -16,15 +17,6 @@ function margin(numerator, denominator) {
   if (!numerator?.val || !denominator?.val) return null;
   if (Math.abs(denominator.val) < 1) return null;
   return numerator.val / denominator.val;
-}
-
-function formatNumber(value) {
-  if (!Number.isFinite(value)) return "";
-  const abs = Math.abs(value);
-  if (abs >= 1e12) return `${(value / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
-  return value.toLocaleString("en-US");
 }
 
 function addGrowthScore(scoreState, key, metric, thresholds) {

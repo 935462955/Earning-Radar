@@ -45,8 +45,10 @@ Shared ticker lookup:
 - `src/features/ranking/textScan.js`: SEC text document selection, text fetch/strip, ranking signal scan, and scan diagnostics.
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
 - `src/features/ashare/filters.js`: shared A-share row filters for valid exchange rows and ST-name exclusion.
+- `src/features/ashare/format.js`: A-share money display helpers backed by shared numeric formatting.
 - `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
 - `src/features/ashare/forecastData.js`: Eastmoney A-share performance forecast row fetching, forecast grouping hydration, and performance-notice mapping.
+- `src/features/ashare/forecastMetrics.js`: A-share forecast net-income/growth extraction, range display formatting, and forecast text assembly.
 - `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
 - `src/features/ashare/reporting.js`: A-share report-period labels, sequential report-date transitions, appointment/forecast disclosure dates, forecast grouping, and trading-session timing.
 - `src/features/us/dates.js`: US filing/release date parsing helpers for English long dates and prior-year comparisons.
@@ -68,6 +70,7 @@ Shared ticker lookup:
 - `src/core/cache.js`: cache directory creation, JSON cache read/write, and stable SHA-1 cache keys.
 - `src/core/collections.js`: small collection helpers such as stable unique non-empty lists.
 - `src/core/date.js`: date parsing, date ranges, day offsets, and A-share date normalization.
+- `src/core/format.js`: shared compact numeric display formatting.
 - `src/core/httpClient.js`: `fetch` wrapper with timeout and a small async delay helper.
 - `src/core/async.js`: small async control-flow helpers, currently bounded parallel `mapLimit`.
 - `src/core/htmlText.js`: HTML entity decoding, HTML-fragment text extraction, and full HTML stripping for SEC/web evidence scans.

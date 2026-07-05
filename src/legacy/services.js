@@ -57,6 +57,14 @@ const {
   attachAshareForecastNotices,
   fetchAsharePerformanceNoticeMap
 } = require("../features/ashare/forecastData");
+const { ashareMoney } = require("../features/ashare/format");
+const {
+  ashareForecastNetIncome,
+  ashareForecastProfitGrowth,
+  ashareForecastRangeDisplay,
+  ashareForecastGrowthDisplay,
+  ashareForecastText
+} = require("../features/ashare/forecastMetrics");
 const {
   parseEastmoneyKlineRow,
   fetchAshareHistoricalPriceData
@@ -4489,57 +4497,6 @@ function emitProgress(progress, stage, message, detail = {}) {
   if (typeof progress === "function") progress({ stage, message, detail });
 }
 
-function averageFinite(values = []) {
-  const numbers = values.map(finiteOrNull).filter((value) => value != null);
-  if (!numbers.length) return null;
-  return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
-}
-
-function ashareForecastNetIncome(row) {
-  return firstFiniteOrNull(
-    row?.FORECAST_JZ,
-    averageFinite([row?.PREDICT_AMT_LOWER, row?.PREDICT_AMT_UPPER])
-  );
-}
-
-function ashareForecastProfitGrowth(row) {
-  return firstFiniteOrNull(
-    row?.INCREASE_JZ,
-    averageFinite([row?.ADD_AMP_LOWER, row?.ADD_AMP_UPPER])
-  );
-}
-
-function ashareForecastRangeDisplay(row) {
-  const lower = finiteOrNull(row?.PREDICT_AMT_LOWER);
-  const upper = finiteOrNull(row?.PREDICT_AMT_UPPER);
-  if (lower != null && upper != null && lower !== upper) {
-    return `${ashareMoney(lower)} 至 ${ashareMoney(upper)}`;
-  }
-  const value = ashareForecastNetIncome(row);
-  return value == null ? "" : ashareMoney(value);
-}
-
-function ashareForecastGrowthDisplay(row) {
-  const lower = finiteOrNull(row?.ADD_AMP_LOWER);
-  const upper = finiteOrNull(row?.ADD_AMP_UPPER);
-  if (lower != null && upper != null && lower !== upper) {
-    return `${lower.toFixed(1)}% 至 ${upper.toFixed(1)}%`;
-  }
-  const value = ashareForecastProfitGrowth(row);
-  return value == null ? "" : `${value.toFixed(1)}%`;
-}
-
-function ashareForecastText(row) {
-  return [
-    row?.PREDICT_TYPE,
-    row?.PREDICT_CONTENT,
-    row?.CHANGE_REASON_EXPLAIN,
-    row?.PREDICT_FINANCE
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 async function getNextAshareAppointmentMap(symbols, currentReportDate, force = false) {
   const normalizedSymbols = [
     ...new Set((symbols || []).map((symbol) => String(symbol || "").replace(/\D/g, "").slice(0, 6)).filter(Boolean))
@@ -4803,11 +4760,6 @@ async function fetchAshareReportNoticeMap(items, force = false) {
     }
   }
   return bestByKey;
-}
-
-function ashareMoney(value) {
-  if (!Number.isFinite(Number(value))) return "";
-  return formatNumber(Number(value));
 }
 
 function priorAshareReportDate(reportDate) {
