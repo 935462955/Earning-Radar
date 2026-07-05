@@ -100,6 +100,7 @@ const {
   htmlTableRows,
   findFinancialRow
 } = require("../features/us/releaseTables");
+const { METRICS } = require("../features/us/metrics");
 const { usStockSymbol, usStockLinks, stockUrl, secFilingUrl } = require("../features/us/market");
 const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
@@ -128,48 +129,6 @@ const CODEX_COMMAND = process.env.CODEX_COMMAND || CODEX_SETTINGS.command || "co
 const CODEX_MODEL = process.env.CODEX_MODEL || CODEX_SETTINGS.model || "";
 const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 180000);
 const CODEX_SANDBOX = process.env.CODEX_SANDBOX || CODEX_SETTINGS.sandbox || "read-only";
-
-const METRICS = {
-  revenue: {
-    label: "Revenue",
-    unit: "USD",
-    concepts: [
-      "RevenueFromContractWithCustomerExcludingAssessedTax",
-      "Revenues",
-      "SalesRevenueNet",
-      "SalesRevenueGoodsNet",
-      "SalesRevenueServicesNet"
-    ]
-  },
-  netIncome: {
-    label: "Net income attributable to parent",
-    unit: "USD",
-    concepts: ["NetIncomeLoss", "ProfitLoss"]
-  },
-  grossProfit: {
-    label: "Gross profit",
-    unit: "USD",
-    concepts: ["GrossProfit"]
-  },
-  operatingIncome: {
-    label: "Operating income",
-    unit: "USD",
-    concepts: ["OperatingIncomeLoss"]
-  },
-  operatingCashFlow: {
-    label: "Operating cash flow",
-    unit: "USD",
-    concepts: [
-      "NetCashProvidedByUsedInOperatingActivities",
-      "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"
-    ]
-  },
-  epsDiluted: {
-    label: "Diluted EPS",
-    unit: "USD/shares",
-    concepts: ["EarningsPerShareDiluted"]
-  }
-};
 
 function conceptSeries(facts, metric) {
   for (const concept of metric.concepts) {

@@ -44,6 +44,7 @@ Shared ticker lookup:
 - `src/features/us/dates.js`: US filing/release date parsing helpers for English long dates and prior-year comparisons.
 - `src/features/us/filings.js`: SEC filing form groups, recent filing normalization, and filing-date range checks.
 - `src/features/us/market.js`: US stock quote links and SEC filing URL builders.
+- `src/features/us/metrics.js`: SEC/XBRL concept mapping for US ranking metrics.
 - `src/features/us/releaseTables.js`: earnings-release HTML table row extraction and numeric cell parsing.
 
 ## Backend Core Utilities
