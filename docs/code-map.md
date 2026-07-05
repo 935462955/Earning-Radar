@@ -91,7 +91,9 @@ Shared ticker lookup:
 - `src/features/analysis/externalAshare.js`: A-share 东方财富 F10, board market trend, business-segment, peer growth/valuation/quality, and structured industry-context helpers.
 - `src/features/analysis/providers.js`: shared OpenAI/Codex provider configuration, Codex CLI execution helpers, model response parsing, and financial/research analysis provider calls.
 - `src/features/research/service.js`: research analysis orchestration, cache lookup/write, manual/source/discovered-source assembly, provider invocation, and response packaging.
-- `src/features/research/sources.js`: research URL/manual/search source parsing, HTML/PDF text extraction, source impact scoring, search discovery, analysis context shaping, and response schema definition.
+- `src/features/research/sourceExtraction.js`: research URL parsing, HTML/PDF text extraction, source authority/impact scoring, and source payload normalization helpers.
+- `src/features/research/discovery.js`: research search-query generation, public web search, deduplication, and discovered-source scoring.
+- `src/features/research/sources.js`: research response schema, direction framework, analysis-context shaping, and compatibility exports for extraction/discovery helpers.
 
 ## Backend Core Utilities
 
