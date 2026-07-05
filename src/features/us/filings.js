@@ -58,6 +58,15 @@ function latestFormalFilingAfter(filings = [], releaseFiling, range) {
   );
 }
 
+function latestFilingByForms(filings = [], forms = [], options = {}) {
+  const formSet = new Set(forms);
+  return filings
+    .filter((filing) => formSet.has(filing.form))
+    .filter((filing) => !options.since || String(filing.filingDate || "") >= options.since)
+    .filter((filing) => filing.primaryDocument && filing.accessionNumber)
+    .sort((a, b) => String(b.filingDate || "").localeCompare(String(a.filingDate || "")))[0] || null;
+}
+
 function findFilingForAccessions(filings, accessions, range) {
   const set = new Set(accessions);
   return (
@@ -80,5 +89,6 @@ module.exports = {
   latestRankingFiling,
   latestEarningsReleaseFilings,
   latestFormalFilingAfter,
+  latestFilingByForms,
   findFilingForAccessions
 };

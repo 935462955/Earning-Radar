@@ -216,6 +216,7 @@ const {
   inDateRange,
   latestEarningsReleaseFilings,
   latestFormalFilingAfter,
+  latestFilingByForms,
   findFilingForAccessions
 } = require("../features/us/filings");
 const { parseEarningsReleaseFiling } = require("../features/us/earningsRelease");
@@ -1985,15 +1986,6 @@ function evidenceExcerpts(text, doc = {}, limit = 10) {
 
 function riskEvidenceExcerpts(text, doc = {}, limit = 12) {
   return matchedEvidenceExcerpts(text, doc, ANALYSIS_RISK_PATTERNS, limit);
-}
-
-function latestFilingByForms(filings = [], forms = [], options = {}) {
-  const formSet = new Set(forms);
-  return filings
-    .filter((filing) => formSet.has(filing.form))
-    .filter((filing) => !options.since || String(filing.filingDate || "") >= options.since)
-    .filter((filing) => filing.primaryDocument && filing.accessionNumber)
-    .sort((a, b) => String(b.filingDate || "").localeCompare(String(a.filingDate || "")))[0] || null;
 }
 
 async function secDocumentEvidence(cik, filing, category, force = false) {
