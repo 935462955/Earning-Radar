@@ -157,7 +157,10 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/pages/calendar/helpers.js`: calendar/date, market-cap, profile text, and expansion helpers.
 - `public/js/pages/calendar/page.js`: calendar page event binding, month grid, day panel, company-profile hydration, translation, and calendar API calls.
 - `public/js/pages/financials/helpers.js`: financial page params, metric formatting, point selection, and ECharts option helpers.
-- `public/js/pages/financials/page.js`: financial page event binding, summary cards, charts, table, AI panel, and financials API calls.
+- `public/js/pages/financials/summary.js`: financial summary cards, period table, and source/accuracy-method panel rendering.
+- `public/js/pages/financials/charts.js`: financial ECharts lifecycle, chart definitions, and chart rendering.
+- `public/js/pages/financials/aiPanel.js`: financial AI analysis panel rendering, evidence coverage rendering, and rerun binding.
+- `public/js/pages/financials/page.js`: financial page event binding, page state orchestration, and financials/AI API calls.
 - `public/js/pages/research/page.js`: research page event binding, source/result rendering, and research-analysis API calls.
 - `public/styles.css`: current shared and page-specific styles.
 - `public/*.html`: static page shells.
