@@ -8,13 +8,10 @@ const { mapLimit } = require("../../core/async");
 const { hashKey, readCache, writeCache } = require("../../core/cache");
 const { sourceSet } = require("../../core/collections");
 const { toDateOnly, addDays, dateRange } = require("../../core/date");
+const { emitProgress } = require("../../core/progress");
 const { normalizeTicker } = require("../../core/symbols");
 const { stockUrl, usStockLinks } = require("../us/market");
 const { monthDays, countCalendarEvents } = require("./shared");
-
-function emitProgress(progress, stage, message, detail = {}) {
-  if (typeof progress === "function") progress({ stage, message, detail });
-}
 
 function cleanNasdaqRow(row, date) {
   const symbol = normalizeTicker(row.symbol || "");

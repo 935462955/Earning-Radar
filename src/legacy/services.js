@@ -211,6 +211,7 @@ const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cach
 const { toDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment, stripHtml } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
+const { emitProgress } = require("../core/progress");
 const { normalizeTicker, cikPad } = require("../core/symbols");
 const { loadUniverse, loadTickerMap, resolveTickerQueries } = require("../features/universe");
 const AI_CONFIG = readAiConfig();
@@ -4495,10 +4496,6 @@ async function getResearchAnalysis(input = {}, force = false) {
   };
   await writeCache(cacheName, payload);
   return payload;
-}
-
-function emitProgress(progress, stage, message, detail = {}) {
-  if (typeof progress === "function") progress({ stage, message, detail });
 }
 
 async function getAshareRankings(force = false, options = parseRankingOptions(), progress = null) {
