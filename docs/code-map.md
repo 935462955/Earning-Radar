@@ -80,6 +80,7 @@ Shared ticker lookup:
 - `src/features/analysis/cache.js`: financial AI analysis cache symbol normalization, exact/latest cache naming, and offline cache lookup/migration.
 - `src/features/analysis/context.js`: financial AI analysis context shaping, evidence/external context compaction, stable input hashing, and response schema definition.
 - `src/features/analysis/evidence.js`: US SEC and A-share announcement evidence collection, document text extraction, business/risk excerpt matching, and analysis coverage/failure packaging.
+- `src/features/analysis/externalContext.js`: local/default macro and industry context, FRED/web/东方财富 F10 supplements, A-share industry structure, and financial company profile context.
 - `src/features/analysis/providers.js`: shared OpenAI/Codex provider configuration, Codex CLI execution helpers, model response parsing, and financial/research analysis provider calls.
 - `src/features/research/service.js`: research analysis orchestration, cache lookup/write, manual/source/discovered-source assembly, provider invocation, and response packaging.
 - `src/features/research/sources.js`: research URL/manual/search source parsing, HTML/PDF text extraction, source impact scoring, search discovery, analysis context shaping, and response schema definition.
