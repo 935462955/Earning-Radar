@@ -17,7 +17,6 @@ const {
   LLM_ANALYSIS_TTL,
   ANALYSIS_CACHE_TTL,
   RELEASE_CANDIDATE_CACHE_TTL,
-  NEXT_EARNINGS_TTL,
   WEB_CONTEXT_TTL,
   RESEARCH_ANALYSIS_TTL,
   RESEARCH_SOURCE_TEXT_LIMIT,
@@ -34,8 +33,7 @@ const {
   cachedEastmoneyJson,
   eastmoneyDataUrl,
   eastmoneyAnnouncementUrl,
-  fetchEastmoneyPaged,
-  fetchEastmoneyPagedWithStats
+  fetchEastmoneyPaged
 } = require("../clients/eastmoney");
 const { cachedPdfText } = require("../clients/pdf");
 const { cachedSecJson, cachedSecText } = require("../clients/sec");
@@ -51,6 +49,7 @@ const {
   ashareSecucodeFromCode,
   fetchAshareQuotes
 } = require("../features/ashare/market");
+const { getNextAshareAppointmentMapForRows } = require("../features/ashare/appointments");
 const { isAshareRow } = require("../features/ashare/filters");
 const {
   fetchAshareForecastRowsForRange,
@@ -79,7 +78,6 @@ const {
   ashareReportInfo,
   asharePeriodLabel,
   nextAshareReportInfo,
-  previousSequentialAshareReportDate,
   ashareAppointmentDate,
   ashareForecastNoticeDate,
   ashareDisclosureTiming,
@@ -4508,128 +4506,6 @@ function emitProgress(progress, stage, message, detail = {}) {
   if (typeof progress === "function") progress({ stage, message, detail });
 }
 
-async function getNextAshareAppointmentMap(symbols, currentReportDate, force = false) {
-  const normalizedSymbols = [
-    ...new Set((symbols || []).map((symbol) => String(symbol || "").replace(/\D/g, "").slice(0, 6)).filter(Boolean))
-  ].sort();
-  const nextReport = nextAshareReportInfo(currentReportDate);
-  const cacheName = `ashare-next-appointments-v1-${nextReport.date}.json`;
-  if (!force) {
-    const cached = await readCache(cacheName, NEXT_EARNINGS_TTL);
-    if (cached) {
-      return {
-        ...cached,
-        cache: "hit",
-        stats: {
-          ...(cached.stats || {}),
-          apiCalls: 0,
-          cachedApiCalls: cached.stats?.apiCalls || 0
-        }
-      };
-    }
-  }
-
-  const result = await fetchEastmoneyPagedWithStats(
-    "RPT_PUBLIC_BS_APPOIN",
-    {
-      pageSize: "500",
-      sortColumns: "FIRST_APPOINT_DATE,SECURITY_CODE",
-      sortTypes: "1,1",
-      filter: `(REPORT_DATE='${nextReport.date}')`
-    },
-    force,
-    NEXT_EARNINGS_TTL
-  );
-  const wanted = new Set(normalizedSymbols);
-  const bySymbol = {};
-  for (const row of result.rows.filter(isAshareRow)) {
-    const symbol = String(row.SECURITY_CODE || "").slice(0, 6);
-    if (!symbol || (wanted.size && !wanted.has(symbol))) continue;
-    const date = ashareAppointmentDate(row);
-    bySymbol[symbol] = {
-      date,
-      reportDate: ashareDate(row.REPORT_DATE),
-      label: row.REPORT_TYPE_NAME || nextReport.label,
-      firstAppointmentDate: ashareDate(row.FIRST_APPOINT_DATE),
-      firstChangeDate: ashareDate(row.FIRST_CHANGE_DATE),
-      secondChangeDate: ashareDate(row.SECOND_CHANGE_DATE),
-      thirdChangeDate: ashareDate(row.THIRD_CHANGE_DATE),
-      actualPublishDate: ashareDate(row.ACTUAL_PUBLISH_DATE),
-      source: "东方财富预约披露时间",
-      status: row.IS_PUBLISH === "1" ? "published" : "scheduled",
-      url: `https://data.eastmoney.com/bbsj/yysj/${symbol}.html`
-    };
-  }
-
-  const payload = {
-    generatedAt: new Date().toISOString(),
-    reportDate: nextReport.date,
-    label: nextReport.label,
-    bySymbol,
-    missing: normalizedSymbols.filter((symbol) => !bySymbol[symbol]),
-    stats: {
-      source: "东方财富 RPT_PUBLIC_BS_APPOIN",
-      method: "next report appointment table",
-      reportDate: nextReport.date,
-      reportLabel: nextReport.label,
-      apiCalls: result.apiCalls,
-      pages: result.pages,
-      totalRows: result.rows.length,
-      requestedSymbols: normalizedSymbols.length,
-      matchedSymbols: Object.keys(bySymbol).length
-    }
-  };
-  await writeCache(cacheName, payload);
-  return { ...payload, cache: "fresh" };
-}
-
-async function getNextAshareAppointmentMapForRows(rows = [], force = false) {
-  const groups = new Map();
-  for (const row of rows) {
-    const reportDate =
-      nextAppointmentBaseReportDateForRankingRow(row) ||
-      row?.filing?.reportDate ||
-      row?.REPORTDATE ||
-      row?.REPORT_DATE ||
-      "";
-    const symbol = String(row?.symbol || row?.SECURITY_CODE || "").slice(0, 6);
-    if (!reportDate || !symbol) continue;
-    if (!groups.has(reportDate)) groups.set(reportDate, []);
-    groups.get(reportDate).push(symbol);
-  }
-  const bySymbol = {};
-  const missing = [];
-  const stats = {
-    source: "东方财富 RPT_PUBLIC_BS_APPOIN",
-    method: "next report appointment table grouped by each row report period",
-    apiCalls: 0,
-    cachedApiCalls: 0,
-    pages: 0,
-    requestedSymbols: 0,
-    matchedSymbols: 0,
-    groups: []
-  };
-  for (const [reportDate, symbols] of groups) {
-    const result = await getNextAshareAppointmentMap(symbols, reportDate, force);
-    Object.assign(bySymbol, result.bySymbol || {});
-    missing.push(...(result.missing || []));
-    const groupStats = result.stats || {};
-    stats.apiCalls += Number(groupStats.apiCalls || 0);
-    stats.cachedApiCalls += Number(groupStats.cachedApiCalls || 0);
-    stats.pages += Number(groupStats.pages || 0);
-    stats.requestedSymbols += Number(groupStats.requestedSymbols || symbols.length || 0);
-    stats.matchedSymbols += Number(groupStats.matchedSymbols || Object.keys(result.bySymbol || {}).length);
-    stats.groups.push({
-      reportDate,
-      reportLabel: groupStats.reportLabel || nextAshareReportInfo(reportDate).label,
-      requestedSymbols: groupStats.requestedSymbols || symbols.length || 0,
-      matchedSymbols: groupStats.matchedSymbols || Object.keys(result.bySymbol || {}).length,
-      apiCalls: groupStats.apiCalls || 0
-    });
-  }
-  return { bySymbol, missing: [...new Set(missing)], stats };
-}
-
 function ashareCustomFindings(row, quote = {}, options = {}, cashFlowMetric = {}) {
   const findings = [];
   if (options.includeCashFlow) {
@@ -5087,13 +4963,6 @@ function mergeAshareRankingCandidates(actualRows = [], forecastRows = []) {
     candidates: [...byCompany.values()].sort(compareAshareCandidates),
     forecastCoveredByReport
   };
-}
-
-function nextAppointmentBaseReportDateForRankingRow(row) {
-  if (row?.sourceType === "forecast") {
-    return previousSequentialAshareReportDate(row.filing?.reportDate);
-  }
-  return row?.filing?.reportDate || "";
 }
 
 async function getAshareRankings(force = false, options = parseRankingOptions(), progress = null) {
