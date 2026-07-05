@@ -45,7 +45,9 @@ Shared ticker lookup:
 - `src/features/ranking/options.js`: ranking query-string option parsing, custom keyword parsing, focus-company parsing, and cache fingerprinting.
 - `src/features/ranking/ranges.js`: ranking quarter/reporting-frame helpers and recent disclosure lookback windows.
 - `src/features/ranking/releaseCandidates.js`: earnings-release fallback cache keys and cached candidate hydration.
-- `src/features/ranking/reactions.js`: cross-market announcement price reaction fetching, post-disclosure verification, and pre-announcement preview scoring.
+- `src/features/ranking/reactionWindow.js`: shared post-disclosure price-reaction window calculation for US and A-share ranking rows.
+- `src/features/ranking/reactionPreview.js`: shared pre-announcement preview scoring rules using price run-up, financial quality, cash flow, and signal strength.
+- `src/features/ranking/reactions.js`: cross-market price-history fetching and attachment of reaction/preview payloads to ranking rows.
 - `src/features/ranking/rows.js`: cross-market ranking row ordering helpers shared by US and A-share final ranked lists.
 - `src/features/ranking/selection.js`: cross-market ranking limit/forced selection helpers for candidate enrichment and final display rows.
 - `src/features/ranking/scoring.js`: shared ranking growth, margin, number display, scoring, custom finding, and metric payload helpers.
