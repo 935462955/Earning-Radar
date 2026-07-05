@@ -75,6 +75,10 @@ const {
   rankingOptionsFingerprint
 } = require("../features/ranking/options");
 const {
+  recentDisclosureRange,
+  reportingFrame
+} = require("../features/ranking/ranges");
+const {
   contextAround,
   findSignals,
   uniqueSignals
@@ -90,7 +94,7 @@ const { usStockSymbol, usStockLinks, stockUrl, secFilingUrl } = require("../feat
 const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
-const { toDateOnly, toChinaDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
+const { toDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
 const { normalizeTicker, cikPad } = require("../core/symbols");
@@ -156,42 +160,6 @@ const METRICS = {
     concepts: ["EarningsPerShareDiluted"]
   }
 };
-
-function quarterRange(now = new Date()) {
-  const month = now.getUTCMonth();
-  const startMonth = Math.floor(month / 3) * 3;
-  const start = new Date(Date.UTC(now.getUTCFullYear(), startMonth, 1));
-  const end = addDays(new Date(Date.UTC(now.getUTCFullYear(), startMonth + 3, 1)), -1);
-  return {
-    label: `${now.getUTCFullYear()} Q${Math.floor(month / 3) + 1}`,
-    start: toDateOnly(start),
-    end: toDateOnly(end),
-    today: toDateOnly(now)
-  };
-}
-
-function recentDisclosureRange(now = new Date(), lookbackDays = RANKING_DISCLOSURE_LOOKBACK_DAYS) {
-  const today = toChinaDateOnly(now);
-  const start = toDateOnly(addDays(parseDate(today) || now, -lookbackDays));
-  return {
-    label: `最近 ${lookbackDays} 天已披露财报`,
-    start,
-    end: today,
-    today,
-    lookbackDays
-  };
-}
-
-function reportingFrame(now = new Date()) {
-  const currentQuarter = Math.floor(now.getUTCMonth() / 3) + 1;
-  const quarter = currentQuarter === 1 ? 4 : currentQuarter - 1;
-  const year = currentQuarter === 1 ? now.getUTCFullYear() - 1 : now.getUTCFullYear();
-  return {
-    frame: `CY${year}Q${quarter}`,
-    priorFrame: `CY${year - 1}Q${quarter}`,
-    label: `${year} Q${quarter}`
-  };
-}
 
 function conceptSeries(facts, metric) {
   for (const concept of metric.concepts) {
