@@ -212,7 +212,7 @@ const { fetchNasdaqHistoricalPrices } = require("../features/us/prices");
 const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
-const { toDateOnly, parseDate, addDays, dateRange, ashareDate } = require("../core/date");
+const { toDateOnly, parseDate, addDays, dateRange, latestDate, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment, stripHtml } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
 const { emitProgress } = require("../core/progress");
@@ -235,12 +235,6 @@ const CODEX_COMMAND = process.env.CODEX_COMMAND || CODEX_SETTINGS.command || "co
 const CODEX_MODEL = process.env.CODEX_MODEL || CODEX_SETTINGS.model || "";
 const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 180000);
 const CODEX_SANDBOX = process.env.CODEX_SANDBOX || CODEX_SETTINGS.sandbox || "read-only";
-
-function latestDate(values = []) {
-  return values
-    .filter(Boolean)
-    .sort((a, b) => String(b).localeCompare(String(a)))[0] || "";
-}
 
 async function resolveCandidateFiling(candidate, range, force, diagnostics) {
   const submissionsUrl = `https://data.sec.gov/submissions/CIK${cikPad(candidate.cik)}.json`;

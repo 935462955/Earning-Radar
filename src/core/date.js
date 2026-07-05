@@ -38,6 +38,12 @@ function daysBetween(start, end) {
   return Math.round((b - a) / DAY_MS) + 1;
 }
 
+function latestDate(values = []) {
+  return values
+    .filter(Boolean)
+    .sort((a, b) => String(b).localeCompare(String(a)))[0] || "";
+}
+
 function ashareDate(value) {
   return String(value || "").slice(0, 10);
 }
@@ -49,5 +55,6 @@ module.exports = {
   addDays,
   dateRange,
   daysBetween,
+  latestDate,
   ashareDate
 };
