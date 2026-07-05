@@ -1,13 +1,24 @@
 const path = require("node:path");
-const fsSync = require("node:fs");
 const fs = require("node:fs/promises");
-const { spawn } = require("node:child_process");
 
 const { readAiConfig } = require("../../config/ai");
 const { ROOT, CACHE_DIR } = require("../../config/runtime");
 const { hashKey, ensureCacheDir } = require("../../core/cache");
 const { financialAnalysisResponseSchema } = require("./context");
 const { researchAnalysisResponseSchema } = require("../research/sources");
+const {
+  extractOpenAiText,
+  parseAnalysisJson
+} = require("./modelParsing");
+const {
+  isExecutableFile,
+  commandHasPath,
+  executableFromPath,
+  codexCommandCandidates,
+  resolveCodexCommand: resolveCodexCommandBase,
+  codexCommandSetupHint: codexCommandSetupHintBase,
+  spawnWithInput
+} = require("./codexCli");
 
 const AI_CONFIG = readAiConfig();
 const OPENAI_SETTINGS = AI_CONFIG.openai || {};
@@ -24,127 +35,12 @@ const CODEX_MODEL = process.env.CODEX_MODEL || CODEX_SETTINGS.model || "";
 const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 180000);
 const CODEX_SANDBOX = process.env.CODEX_SANDBOX || CODEX_SETTINGS.sandbox || "read-only";
 
-function extractOpenAiText(payload) {
-  if (typeof payload?.output_text === "string") return payload.output_text;
-  const chunks = [];
-  for (const item of payload?.output || []) {
-    for (const content of item.content || []) {
-      if (typeof content.text === "string") chunks.push(content.text);
-      if (typeof content.output_text === "string") chunks.push(content.output_text);
-    }
-  }
-  return chunks.join("\n").trim();
-}
-
-function parseAnalysisJson(text) {
-  const trimmed = String(text || "").trim();
-  if (!trimmed) throw new Error("分析结果为空");
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced?.[1]) return JSON.parse(fenced[1].trim());
-    const objectMatch = trimmed.match(/\{[\s\S]*\}/);
-    if (objectMatch?.[0]) return JSON.parse(objectMatch[0]);
-    throw new Error("分析结果不是有效 JSON");
-  }
-}
-
-function isExecutableFile(filePath) {
-  try {
-    return fsSync.statSync(filePath).isFile() && fsSync.accessSync(filePath, fsSync.constants.X_OK) === undefined;
-  } catch {
-    return false;
-  }
-}
-
-function commandHasPath(command) {
-  return String(command || "").includes("/") || String(command || "").includes("\\");
-}
-
-function executableFromPath(command, extraDirs = []) {
-  if (!command || commandHasPath(command)) return "";
-  const dirs = [...new Set([...(process.env.PATH || "").split(path.delimiter), ...extraDirs].filter(Boolean))];
-  for (const dir of dirs) {
-    const candidate = path.join(dir, command);
-    if (isExecutableFile(candidate)) return candidate;
-  }
-  return "";
-}
-
-function codexCommandCandidates() {
-  return [
-    executableFromPath("codex"),
-    "/Applications/Codex.app/Contents/Resources/codex",
-    path.join(process.env.HOME || "", ".local/bin/codex"),
-    path.join(process.env.HOME || "", ".codex/bin/codex"),
-    "/opt/homebrew/bin/codex",
-    "/usr/local/bin/codex"
-  ].filter(Boolean);
-}
-
 function resolveCodexCommand(command = CODEX_COMMAND) {
-  const configured = String(command || "codex").trim() || "codex";
-  if (commandHasPath(configured)) return configured;
-  const fromPath = executableFromPath(configured);
-  if (fromPath) return fromPath;
-  if (configured === "codex") {
-    const candidate = codexCommandCandidates().find(isExecutableFile);
-    if (candidate) return candidate;
-  }
-  return configured;
+  return resolveCodexCommandBase(command);
 }
 
 function codexCommandSetupHint(command = CODEX_COMMAND) {
-  const candidate = codexCommandCandidates().find(isExecutableFile);
-  if (candidate) {
-    return `无法启动 Codex CLI：找不到命令 ${command}。可以把 config/ai.local.json 里的 codex.command 改为绝对路径：${candidate}`;
-  }
-  return `无法启动 Codex CLI：找不到命令 ${command}。请先安装 Codex CLI，或在 config/ai.local.json 的 codex.command 填写可执行文件绝对路径。`;
-}
-
-function spawnWithInput(command, args, input, options = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd: options.cwd || ROOT,
-      env: { ...process.env, ...(options.env || {}) },
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    const stdout = [];
-    const stderr = [];
-    let settled = false;
-    let timer = null;
-    const finish = (error, result) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      if (error) reject(error);
-      else resolve(result);
-    };
-    timer = setTimeout(() => {
-      child.kill("SIGTERM");
-      finish(new Error(`Codex 分析超时，已超过 ${(options.timeoutMs || CODEX_TIMEOUT_MS) / 1000} 秒`));
-    }, options.timeoutMs || CODEX_TIMEOUT_MS);
-    child.stdout.on("data", (chunk) => stdout.push(chunk));
-    child.stderr.on("data", (chunk) => stderr.push(chunk));
-    child.on("error", (error) => {
-      if (error.code === "ENOENT" && options.enoentHint) {
-        finish(new Error(options.enoentHint));
-        return;
-      }
-      finish(error);
-    });
-    child.on("close", (code) => {
-      const out = Buffer.concat(stdout).toString("utf8");
-      const err = Buffer.concat(stderr).toString("utf8");
-      if (code !== 0) {
-        finish(new Error(`Codex exec 失败，退出码 ${code}: ${err || out}`));
-        return;
-      }
-      finish(null, { stdout: out, stderr: err });
-    });
-    child.stdin.end(input);
-  });
+  return codexCommandSetupHintBase(command);
 }
 
 async function fetchOpenAiResponse(body) {

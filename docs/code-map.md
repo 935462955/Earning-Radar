@@ -89,7 +89,9 @@ Shared ticker lookup:
 - `src/features/analysis/evidence.js`: US SEC and A-share announcement evidence collection, document text extraction, business/risk excerpt matching, and analysis coverage/failure packaging.
 - `src/features/analysis/externalContext.js`: local/default macro and industry context, FRED/web supplements, company profile context, and external-context orchestration.
 - `src/features/analysis/externalAshare.js`: A-share 东方财富 F10, board market trend, business-segment, peer growth/valuation/quality, and structured industry-context helpers.
-- `src/features/analysis/providers.js`: shared OpenAI/Codex provider configuration, Codex CLI execution helpers, model response parsing, and financial/research analysis provider calls.
+- `src/features/analysis/codexCli.js`: Codex CLI command discovery, setup hints, and stdin/stdout process execution.
+- `src/features/analysis/modelParsing.js`: OpenAI response text extraction and robust JSON parsing for model outputs.
+- `src/features/analysis/providers.js`: shared OpenAI/Codex provider configuration plus financial/research analysis prompts and provider dispatch.
 - `src/features/research/service.js`: research analysis orchestration, cache lookup/write, manual/source/discovered-source assembly, provider invocation, and response packaging.
 - `src/features/research/sourceExtraction.js`: research URL parsing, HTML/PDF text extraction, source authority/impact scoring, and source payload normalization helpers.
 - `src/features/research/discovery.js`: research search-query generation, public web search, deduplication, and discovered-source scoring.
