@@ -36,6 +36,7 @@ Shared ticker lookup:
 
 - `src/features/ranking/constants.js`: ranking diagnostics and signal-pattern cache version constants.
 - `src/features/ranking/usService.js`: US ranking orchestration, including universe assembly, frame scanning, ranking selection, next-earnings attachment, price reaction enrichment, and diagnostics packaging.
+- `src/features/ranking/usFocused.js`: US manual focus-company fast path, including ticker resolution, companyfacts/release fallback, focused diagnostics, next-earnings attachment, and reaction enrichment.
 - `src/features/ranking/usCandidates.js`: US candidate filing resolution, companyfacts candidate construction, earnings-release fallback construction, text-signal enrichment, and per-candidate analysis cache handling.
 - `src/features/ranking/ashareService.js`: A-share ranking orchestration, including recent actual-report/forecast source assembly, shared scoring selection, announcement/PDF enrichment, and diagnostics packaging.
 - `src/features/ranking/candidates.js`: ranking candidate disclosure-time sorting, bright-row filtering, and analysis cache key generation.
