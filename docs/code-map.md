@@ -55,6 +55,7 @@ Shared ticker lookup:
 - `src/features/calendar/us.js`: Nasdaq earnings calendar daily fetch/cache, monthly calendar payloads, ranking calendar universe discovery, and next-earnings lookahead.
 - `src/features/financials/metrics.js`: shared financial metric catalog, fiscal period labels, and free-cash-flow calculation.
 - `src/features/financials/asharePoints.js`: A-share report-date parsing, Eastmoney percentage parsing, financial row merging, point normalization, and single-quarter derivation.
+- `src/features/financials/usFacts.js`: US SEC companyfacts concept mapping, fiscal-period inference, annual/quarterly fact selection, YTD/Q4 derivation, shares outstanding, market-cap attachment, and point normalization.
 
 ## Backend Core Utilities
 
