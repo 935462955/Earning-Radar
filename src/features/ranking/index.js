@@ -1,5 +1,5 @@
+const { parseRankingOptions } = require("./options");
 const {
-  parseRankingOptions,
   getRankings,
   getAshareRankings
 } = require("../../legacy/services");

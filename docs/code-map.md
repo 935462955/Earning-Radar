@@ -34,6 +34,8 @@ This project is being refactored in small, verifiable steps. The current split k
 
 Shared ticker lookup:
 
+- `src/features/ranking/constants.js`: ranking diagnostics and signal-pattern cache version constants.
+- `src/features/ranking/options.js`: ranking query-string option parsing, custom keyword parsing, focus-company parsing, and cache fingerprinting.
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
 - `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
 - `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
