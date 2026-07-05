@@ -88,7 +88,10 @@ Shared ticker lookup:
 - `src/features/us/prices.js`: Nasdaq historical-price parsing and fetch for US financial market-cap alignment and announcement reaction windows.
 - `src/features/analysis/cache.js`: financial AI analysis cache symbol normalization, exact/latest cache naming, and offline cache lookup/migration.
 - `src/features/analysis/context.js`: financial AI analysis context shaping, evidence/external context compaction, stable input hashing, and response schema definition.
-- `src/features/analysis/evidence.js`: US SEC and A-share announcement evidence collection, document text extraction, business/risk excerpt matching, and analysis coverage/failure packaging.
+- `src/features/analysis/evidence.js`: compatibility facade and final financial AI evidence-package coverage assembly.
+- `src/features/analysis/evidenceExcerpts.js`: business/risk regex catalogs and evidence excerpt extraction shared by US SEC and A-share documents.
+- `src/features/analysis/secEvidence.js`: US SEC filing evidence collection, primary-document text extraction, and filing coverage packaging.
+- `src/features/analysis/ashareEvidence.js`: A-share announcement-list discovery, PDF evidence extraction, and announcement coverage packaging.
 - `src/features/analysis/externalContext.js`: local/default macro and industry context, company profile context, A-share structured supplement orchestration, and external-context packaging.
 - `src/features/analysis/externalAshare.js`: A-share 东方财富 F10, board market trend, business-segment, peer growth/valuation/quality, and structured industry-context helpers.
 - `src/features/analysis/externalWeb.js`: FRED macro indicators, public web macro/industry search supplements, and supplement-needed helpers.
