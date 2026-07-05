@@ -108,6 +108,13 @@ const {
   financialAnalysisResponseSchema
 } = require("../features/analysis/context");
 const {
+  financialAnalysisCacheSymbol,
+  financialAnalysisExactCacheName,
+  financialAnalysisLegacyExactCacheName,
+  financialAnalysisLatestCacheName,
+  readAnyFinancialAnalysisCache
+} = require("../features/analysis/cache");
+const {
   mergeFinancialRows,
   normalizeAshareFinancialPoint,
   deriveAshareSingleQuarterPoints
@@ -3183,63 +3190,6 @@ async function callConfiguredResearchAnalysisProvider(context) {
   };
 }
 
-function financialAnalysisCacheSymbol(symbol) {
-  return normalizeTicker(symbol) || String(symbol || "").trim();
-}
-
-function financialAnalysisExactCacheName(provider, market, symbol, inputHash) {
-  return `llm-financial-analysis-v3-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
-}
-
-function financialAnalysisLatestCacheName(market, symbol) {
-  return `llm-financial-analysis-latest-v1-${market}-${financialAnalysisCacheSymbol(symbol)}.json`;
-}
-
-async function readLatestFinancialAnalysisCache(market, symbol) {
-  const cached = await readCache(financialAnalysisLatestCacheName(market, symbol), LLM_ANALYSIS_TTL);
-  if (!cached) return null;
-  return {
-    ...cached,
-    cache: "offline",
-    cacheMode: "latest",
-    offline: true
-  };
-}
-
-async function readAnyFinancialAnalysisCache(market, symbol) {
-  const latest = await readLatestFinancialAnalysisCache(market, symbol);
-  if (latest) return latest;
-  const cacheSymbol = financialAnalysisCacheSymbol(symbol);
-  const token = `-${market}-${cacheSymbol}-`;
-  try {
-    const names = (await fs.readdir(CACHE_DIR)).filter(
-      (name) =>
-        /^llm-financial-analysis-v[23]-/.test(name) &&
-        name.includes(token) &&
-        name.endsWith(".json")
-    );
-    let best = null;
-    for (const name of names) {
-      const cached = await readCache(name, LLM_ANALYSIS_TTL);
-      if (!cached?.analysis) continue;
-      const file = path.join(CACHE_DIR, name);
-      const stat = await fs.stat(file);
-      const time = Date.parse(cached.generatedAt || "") || stat.mtimeMs || 0;
-      if (!best || time > best.time) best = { time, cached };
-    }
-    if (!best) return null;
-    await writeCache(financialAnalysisLatestCacheName(market, symbol), best.cached);
-    return {
-      ...best.cached,
-      cache: "offline",
-      cacheMode: "migrated-latest",
-      offline: true
-    };
-  } catch {
-    return null;
-  }
-}
-
 async function getFinancialLlmAnalysis(market, symbol, force = false, options = {}) {
   if (options.cacheOnly) {
     const cached = await readAnyFinancialAnalysisCache(market, symbol);
@@ -3272,7 +3222,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
       await writeCache(financialAnalysisLatestCacheName(market, symbol), cached);
       return { ...cached, cache: "hit", cacheMode: "exact" };
     }
-    const legacyCacheName = `llm-financial-analysis-v2-${ANALYSIS_PROVIDER}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
+    const legacyCacheName = financialAnalysisLegacyExactCacheName(ANALYSIS_PROVIDER, market, symbol, inputHash);
     const legacyCached = await readCache(legacyCacheName, LLM_ANALYSIS_TTL);
     if (legacyCached) {
       await writeCache(cacheName, legacyCached);
