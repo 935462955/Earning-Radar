@@ -140,9 +140,12 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/core/stockLinks.js`: stock quote link rendering shared by ranking and calendar views.
 - `public/js/pages/ranking/cache.js`: ranking localStorage cache.
 - `public/js/pages/ranking/cells.js`: ranking table metric, next-earnings, preview, and reaction cells.
+- `public/js/pages/ranking/diagnostics.js`: ranking diagnostics coverage summary, issue badge, and diagnostic detail-group rendering.
+- `public/js/pages/ranking/filters.js`: ranking company/focus text normalization and row filtering.
 - `public/js/pages/ranking/options.js`: ranking control form persistence and query string generation.
 - `public/js/pages/ranking/progress.js`: ranking progress panel and EventSource progress labels.
-- `public/js/pages/ranking/page.js`: ranking page event binding, diagnostics, sorting/filtering, SSE refresh flow, local cache use, and table rendering.
+- `public/js/pages/ranking/sort.js`: ranking table sortable-value extraction, sort-state mutation, header indicators, and table scroll positioning.
+- `public/js/pages/ranking/page.js`: ranking page event binding, focus auto-search, SSE refresh flow, local cache use, and table rendering.
 - `public/js/pages/calendar/helpers.js`: calendar/date, market-cap, profile text, and expansion helpers.
 - `public/js/pages/calendar/page.js`: calendar page event binding, month grid, day panel, company-profile hydration, translation, and calendar API calls.
 - `public/js/pages/financials/helpers.js`: financial page params, metric formatting, point selection, and ECharts option helpers.
