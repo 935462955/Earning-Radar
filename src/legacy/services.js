@@ -8,7 +8,6 @@ const { URL } = require("node:url");
 const { readAiConfig, readAnalysisContextConfig } = require("../config/ai");
 const { ROOT, CACHE_DIR, PORT, SEC_USER_AGENT } = require("../config/runtime");
 const {
-  DAY,
   SEC_TTL,
   TEXT_TTL,
   PROFILE_TTL,
@@ -194,23 +193,26 @@ const {
   scanSignals
 } = require("../features/ranking/textScan");
 const {
-  RESULT_FORMS,
   EARNINGS_RELEASE_FORMS,
   zipFilings,
   inDateRange,
-  latestRankingFiling,
   latestEarningsReleaseFilings,
   latestFormalFilingAfter,
   findFilingForAccessions
 } = require("../features/us/filings");
 const { parseEarningsReleaseFiling } = require("../features/us/earningsRelease");
-const { METRICS } = require("../features/us/metrics");
+const {
+  loadFrameMetrics,
+  metricsFromFrames,
+  accessionsFromMetrics,
+  latestMetricFact
+} = require("../features/us/frameMetrics");
 const { usStockLinks, stockUrl, secFilingUrl } = require("../features/us/market");
 const { fetchNasdaqHistoricalPrices } = require("../features/us/prices");
 const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
-const { toDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
+const { toDateOnly, parseDate, addDays, dateRange, ashareDate } = require("../core/date");
 const { decodeHtmlEntities, textFromHtmlFragment, stripHtml } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
 const { emitProgress } = require("../core/progress");
@@ -233,314 +235,6 @@ const CODEX_COMMAND = process.env.CODEX_COMMAND || CODEX_SETTINGS.command || "co
 const CODEX_MODEL = process.env.CODEX_MODEL || CODEX_SETTINGS.model || "";
 const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 180000);
 const CODEX_SANDBOX = process.env.CODEX_SANDBOX || CODEX_SETTINGS.sandbox || "read-only";
-
-function conceptSeries(facts, metric) {
-  for (const concept of metric.concepts) {
-    const item = facts?.facts?.["us-gaap"]?.[concept];
-    const series = item?.units?.[metric.unit];
-    if (Array.isArray(series) && series.length) {
-      return { concept, series: series.filter((fact) => Number.isFinite(fact.val)) };
-    }
-  }
-  return { concept: "", series: [] };
-}
-
-function periodPreference(form) {
-  return form === "10-Q" ? 90 : 365;
-}
-
-function scoreFactCandidate(fact, filing) {
-  const preferred = periodPreference(filing.form);
-  const duration = daysBetween(fact.start, fact.end);
-  const durationPenalty = duration ? Math.abs(duration - preferred) : 240;
-  const endPenalty = filing.reportDate && fact.end === filing.reportDate ? 0 : 45;
-  const frameBonus = fact.frame ? -10 : 0;
-  return durationPenalty + endPenalty + frameBonus;
-}
-
-function selectCurrentFact(series, filing) {
-  const matches = series
-    .filter((fact) => fact.accn === filing.accessionNumber)
-    .filter((fact) => fact.form === filing.form || RESULT_FORMS.has(fact.form))
-    .sort((a, b) => scoreFactCandidate(a, filing) - scoreFactCandidate(b, filing));
-  return matches[0] || null;
-}
-
-function targetPriorFrame(frame) {
-  const quarter = /^CY(\d{4})Q([1-4])$/.exec(frame || "");
-  if (quarter) return `CY${Number(quarter[1]) - 1}Q${quarter[2]}`;
-  const year = /^CY(\d{4})$/.exec(frame || "");
-  if (year) return `CY${Number(year[1]) - 1}`;
-  return "";
-}
-
-function selectPriorFact(series, current) {
-  if (!current) return null;
-  const targetFrame = targetPriorFrame(current.frame);
-  if (targetFrame) {
-    const byFrame = series
-      .filter((fact) => fact.frame === targetFrame)
-      .sort((a, b) => String(b.filed || "").localeCompare(String(a.filed || "")));
-    if (byFrame[0]) return byFrame[0];
-  }
-
-  const currentEnd = parseDate(current.end);
-  const currentDuration = daysBetween(current.start, current.end);
-  if (!currentEnd || !currentDuration) return null;
-  const target = new Date(currentEnd);
-  target.setUTCFullYear(target.getUTCFullYear() - 1);
-  return series
-    .filter((fact) => {
-      const end = parseDate(fact.end);
-      const duration = daysBetween(fact.start, fact.end);
-      if (!end || !duration) return false;
-      const endGap = Math.abs((end - target) / DAY);
-      const durationGap = Math.abs(duration - currentDuration);
-      return endGap <= 45 && durationGap <= 45;
-    })
-    .sort((a, b) => {
-      const aGap = Math.abs((parseDate(a.end) - target) / DAY);
-      const bGap = Math.abs((parseDate(b.end) - target) / DAY);
-      return aGap - bGap;
-    })[0] || null;
-}
-
-function pickMetric(facts, filing, metric) {
-  const { concept, series } = conceptSeries(facts, metric);
-  const current = selectCurrentFact(series, filing);
-  const prior = selectPriorFact(series, current);
-  return {
-    concept,
-    current,
-    prior,
-    growth: growth(current, prior)
-  };
-}
-
-function assembleMetrics(facts, filing) {
-  const revenue = pickMetric(facts, filing, METRICS.revenue);
-  const netIncome = pickMetric(facts, filing, METRICS.netIncome);
-  const grossProfit = pickMetric(facts, filing, METRICS.grossProfit);
-  const operatingIncome = pickMetric(facts, filing, METRICS.operatingIncome);
-  const epsDiluted = pickMetric(facts, filing, METRICS.epsDiluted);
-
-  const grossMargin = margin(grossProfit.current, revenue.current);
-  const grossMarginPrior = margin(grossProfit.prior, revenue.prior);
-  const operatingMargin = margin(operatingIncome.current, revenue.current);
-  const operatingMarginPrior = margin(operatingIncome.prior, revenue.prior);
-
-  return {
-    revenue,
-    netIncome,
-    grossProfit,
-    operatingIncome,
-    epsDiluted,
-    grossMargin,
-    grossMarginPrior,
-    grossMarginDelta:
-      grossMargin != null && grossMarginPrior != null ? grossMargin - grossMarginPrior : null,
-    operatingMargin,
-    operatingMarginPrior,
-    operatingMarginDelta:
-      operatingMargin != null && operatingMarginPrior != null
-        ? operatingMargin - operatingMarginPrior
-        : null
-  };
-}
-
-async function analyzeCompany(symbol, company, range, force) {
-  const cik = company.cik;
-  const submissionsUrl = `https://data.sec.gov/submissions/CIK${cikPad(cik)}.json`;
-  const submissions = await cachedSecJson(submissionsUrl, force);
-  const filings = zipFilings(submissions.filings?.recent);
-  const rankingFiling = latestRankingFiling(filings, range);
-  if (!rankingFiling) return null;
-
-  const factsUrl = `https://data.sec.gov/api/xbrl/companyfacts/CIK${cikPad(cik)}.json`;
-  const facts = await cachedSecJson(factsUrl, force);
-  const rawMetrics = assembleMetrics(facts, rankingFiling);
-  const metricScore = scoreMetrics(rawMetrics);
-  const signals = shouldScanTextSignals(metricScore, rawMetrics)
-    ? await scanSignals(cik, filings, rankingFiling, range, force)
-    : [];
-  const signalScore = signals.reduce((sum, item) => sum + item.score, 0);
-  const score = Math.min(100, Math.round(metricScore.score + Math.min(35, signalScore)));
-  const highlight =
-    score >= 70 ||
-    signals.length >= 2 ||
-    signals.some((signal) =>
-      ["产品供不应求", "供给偏紧", "需求旺盛", "产品价格中枢持续上涨"].includes(signal.label)
-    );
-
-  return {
-    symbol,
-    name: company.name || submissions.name || symbol,
-    exchange: company.exchange || "",
-    score,
-    highlight,
-    reasons: metricScore.reasons,
-    signals,
-    filing: {
-      form: rankingFiling.form,
-      filingDate: rankingFiling.filingDate,
-      reportDate: rankingFiling.reportDate,
-      accessionNumber: rankingFiling.accessionNumber,
-      primaryDocument: rankingFiling.primaryDocument,
-      url: secFilingUrl(cik, rankingFiling.accessionNumber, rankingFiling.primaryDocument)
-    },
-    stockUrl: stockUrl(symbol),
-    stockLinks: usStockLinks(symbol),
-    metrics: {
-      revenue: metricPayload(rawMetrics.revenue),
-      netIncome: metricPayload(rawMetrics.netIncome),
-      epsDiluted: metricPayload(rawMetrics.epsDiluted),
-      grossMargin: rawMetrics.grossMargin,
-      grossMarginDelta: rawMetrics.grossMarginDelta,
-      operatingMargin: rawMetrics.operatingMargin,
-      operatingMarginDelta: rawMetrics.operatingMarginDelta
-    }
-  };
-}
-
-function frameUnit(unit) {
-  return unit.replace("/", "-per-");
-}
-
-async function fetchFrameConcept(concept, unit, frame, force, diagnostics) {
-  const url = `https://data.sec.gov/api/xbrl/frames/us-gaap/${concept}/${frameUnit(unit)}/${frame}.json`;
-  try {
-    const payload = await cachedSecJson(url, force, SEC_TTL);
-    return (payload.data || []).map((fact) => ({ ...fact, concept, frame }));
-  } catch (error) {
-    if (diagnostics) {
-      const target = String(error.message || "").startsWith("404")
-        ? diagnostics.frameConceptUnavailable
-        : diagnostics.frameFetchFailures;
-      target.push({
-        concept,
-        unit,
-        frame,
-        url,
-        error: error.message
-      });
-    }
-    return [];
-  }
-}
-
-async function fetchMetricFrameMap(metric, frame, force, diagnostics) {
-  const map = new Map();
-  for (const concept of metric.concepts) {
-    const facts = await fetchFrameConcept(concept, metric.unit, frame, force, diagnostics);
-    for (const fact of facts) {
-      const cik = Number(fact.cik);
-      if (!map.has(cik)) map.set(cik, fact);
-    }
-  }
-  return map;
-}
-
-async function loadFrameMetrics(frameInfo, force, diagnostics) {
-  const [
-    revenueCurrent,
-    revenuePrior,
-    netIncomeCurrent,
-    netIncomePrior,
-    grossProfitCurrent,
-    grossProfitPrior,
-    operatingIncomeCurrent,
-    operatingIncomePrior,
-    operatingCashFlowCurrent,
-    operatingCashFlowPrior
-  ] = await Promise.all([
-    fetchMetricFrameMap(METRICS.revenue, frameInfo.frame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.revenue, frameInfo.priorFrame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.netIncome, frameInfo.frame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.netIncome, frameInfo.priorFrame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.grossProfit, frameInfo.frame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.grossProfit, frameInfo.priorFrame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.operatingIncome, frameInfo.frame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.operatingIncome, frameInfo.priorFrame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.operatingCashFlow, frameInfo.frame, force, diagnostics),
-    fetchMetricFrameMap(METRICS.operatingCashFlow, frameInfo.priorFrame, force, diagnostics)
-  ]);
-
-  return {
-    revenue: { current: revenueCurrent, prior: revenuePrior },
-    netIncome: { current: netIncomeCurrent, prior: netIncomePrior },
-    grossProfit: { current: grossProfitCurrent, prior: grossProfitPrior },
-    operatingIncome: { current: operatingIncomeCurrent, prior: operatingIncomePrior },
-    operatingCashFlow: { current: operatingCashFlowCurrent, prior: operatingCashFlowPrior }
-  };
-}
-
-function metricFromFrameMaps(frameMaps, key, cik) {
-  const current = frameMaps[key].current.get(Number(cik)) || null;
-  const prior = frameMaps[key].prior.get(Number(cik)) || null;
-  return {
-    concept: current?.concept || prior?.concept || "",
-    current,
-    prior,
-    growth: growth(current, prior)
-  };
-}
-
-function metricsFromFrames(frameMaps, cik) {
-  const revenue = metricFromFrameMaps(frameMaps, "revenue", cik);
-  const netIncome = metricFromFrameMaps(frameMaps, "netIncome", cik);
-  const grossProfit = metricFromFrameMaps(frameMaps, "grossProfit", cik);
-  const operatingIncome = metricFromFrameMaps(frameMaps, "operatingIncome", cik);
-  const operatingCashFlow = metricFromFrameMaps(frameMaps, "operatingCashFlow", cik);
-  const epsDiluted = { concept: "", current: null, prior: null, growth: { pct: null, turnaround: false } };
-  const grossMargin = margin(grossProfit.current, revenue.current);
-  const grossMarginPrior = margin(grossProfit.prior, revenue.prior);
-  const operatingMargin = margin(operatingIncome.current, revenue.current);
-  const operatingMarginPrior = margin(operatingIncome.prior, revenue.prior);
-
-  return {
-    revenue,
-    netIncome,
-    grossProfit,
-    operatingIncome,
-    operatingCashFlow,
-    epsDiluted,
-    grossMargin,
-    grossMarginPrior,
-    grossMarginDelta:
-      grossMargin != null && grossMarginPrior != null ? grossMargin - grossMarginPrior : null,
-    operatingMargin,
-    operatingMarginPrior,
-    operatingMarginDelta:
-      operatingMargin != null && operatingMarginPrior != null
-        ? operatingMargin - operatingMarginPrior
-        : null
-  };
-}
-
-function accessionsFromMetrics(metrics) {
-  return [
-    metrics.revenue.current?.accn,
-    metrics.netIncome.current?.accn,
-    metrics.grossProfit.current?.accn,
-    metrics.operatingIncome.current?.accn
-  ].filter(Boolean);
-}
-
-function latestMetricFact(metrics) {
-  return [
-    metrics.revenue.current,
-    metrics.netIncome.current,
-    metrics.grossProfit.current,
-    metrics.operatingIncome.current,
-    metrics.operatingCashFlow.current
-  ]
-    .filter(Boolean)
-    .sort((a, b) => {
-      const filedDiff = String(b.filed || "").localeCompare(String(a.filed || ""));
-      if (filedDiff !== 0) return filedDiff;
-      return String(b.end || "").localeCompare(String(a.end || ""));
-    })[0] || null;
-}
 
 function latestDate(values = []) {
   return values

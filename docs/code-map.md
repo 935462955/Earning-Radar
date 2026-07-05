@@ -63,6 +63,7 @@ Shared ticker lookup:
 - `src/features/us/dates.js`: US filing/release date parsing helpers for English long dates and prior-year comparisons.
 - `src/features/us/earningsRelease.js`: 8-K/6-K earnings-release exhibit discovery and release metric extraction.
 - `src/features/us/filings.js`: SEC filing form groups, recent filing normalization, accession lookup, filing-date range checks, and ranking/release filing selection.
+- `src/features/us/frameMetrics.js`: SEC XBRL frame fetching, frame metric maps, CIK metric assembly, accession extraction, and latest fact selection for US ranking.
 - `src/features/us/market.js`: US stock quote links and SEC filing URL builders.
 - `src/features/us/metrics.js`: SEC/XBRL concept mapping for US ranking metrics.
 - `src/features/us/releaseTables.js`: earnings-release HTML table row extraction and numeric cell parsing.
