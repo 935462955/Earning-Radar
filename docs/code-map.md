@@ -53,6 +53,8 @@ Shared ticker lookup:
 - `src/features/us/metrics.js`: SEC/XBRL concept mapping for US ranking metrics.
 - `src/features/us/releaseTables.js`: earnings-release HTML table row extraction and numeric cell parsing.
 - `src/features/calendar/us.js`: Nasdaq earnings calendar daily fetch/cache, monthly calendar payloads, ranking calendar universe discovery, and next-earnings lookahead.
+- `src/features/financials/metrics.js`: shared financial metric catalog, fiscal period labels, and free-cash-flow calculation.
+- `src/features/financials/asharePoints.js`: A-share report-date parsing, Eastmoney percentage parsing, financial row merging, point normalization, and single-quarter derivation.
 
 ## Backend Core Utilities
 
