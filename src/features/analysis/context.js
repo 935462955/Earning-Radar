@@ -1,0 +1,237 @@
+const { FINANCIAL_METRICS } = require("../financials/metrics");
+const {
+  sortFinancialPoints,
+  financialPointLabel,
+  valueObjectForAnalysis,
+  metricSnapshotForAnalysis
+} = require("../financials/points");
+
+const LLM_ANALYSIS_METRIC_KEYS = [
+  "revenue",
+  "netIncome",
+  "operatingProfit",
+  "operatingCashFlow",
+  "capex",
+  "freeCashFlow",
+  "cash",
+  "contractLiabilities",
+  "accountsReceivable",
+  "inventory",
+  "debtAssetRatio"
+];
+
+function compactAnalysisText(value, maxLength = 420) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength)}...`;
+}
+
+function compactWebResultForAnalysis(result = {}) {
+  return {
+    title: compactAnalysisText(result.title, 160),
+    url: result.url || "",
+    snippet: compactAnalysisText(result.snippet, 260),
+    source: result.source || "",
+    query: compactAnalysisText(result.query, 140)
+  };
+}
+
+function compactEvidencePackageForAnalysis(packagePayload = {}) {
+  return {
+    ...packagePayload,
+    coverage: Array.isArray(packagePayload.coverage) ? packagePayload.coverage : [],
+    failures: Array.isArray(packagePayload.failures) ? packagePayload.failures : [],
+    documents: (Array.isArray(packagePayload.documents) ? packagePayload.documents : []).map((doc) => ({
+      ...doc,
+      textSample: compactAnalysisText(doc.textSample, 360),
+      excerpts: (Array.isArray(doc.excerpts) ? doc.excerpts : []).slice(0, 6).map((excerpt) => ({
+        ...excerpt,
+        context: compactAnalysisText(excerpt.context, 360)
+      })),
+      riskExcerpts: (Array.isArray(doc.riskExcerpts) ? doc.riskExcerpts : []).slice(0, 8).map((excerpt) => ({
+        ...excerpt,
+        context: compactAnalysisText(excerpt.context, 420)
+      }))
+    }))
+  };
+}
+
+function compactExternalContextSection(section = {}) {
+  if (!section || typeof section !== "object") return section || {};
+  return {
+    ...section,
+    summary: compactAnalysisText(section.summary, 520),
+    monetaryPolicy: compactAnalysisText(section.monetaryPolicy, 420),
+    liquidity: compactAnalysisText(section.liquidity, 420),
+    demandEnvironment: compactAnalysisText(section.demandEnvironment, 420),
+    riskFreeRate: compactAnalysisText(section.riskFreeRate, 300),
+    cycleStage: compactAnalysisText(section.cycleStage, 520),
+    ceiling: compactAnalysisText(section.ceiling, 420),
+    demandDrivers: (Array.isArray(section.demandDrivers) ? section.demandDrivers : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
+    supplyConstraints: (Array.isArray(section.supplyConstraints) ? section.supplyConstraints : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
+    risks: (Array.isArray(section.risks) ? section.risks : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
+    notes: (Array.isArray(section.notes) ? section.notes : []).slice(0, 5).map((item) => compactAnalysisText(item, 220)),
+    webResults: (Array.isArray(section.webResults) ? section.webResults : []).slice(0, 4).map(compactWebResultForAnalysis)
+  };
+}
+
+function compactExternalContextForAnalysis(externalContext = {}) {
+  return {
+    ...externalContext,
+    macroPolicy: compactExternalContextSection(externalContext.macroPolicy),
+    industryView: compactExternalContextSection(externalContext.industryView),
+    companyOverride: compactExternalContextSection(externalContext.companyOverride),
+    webSupplement: externalContext.webSupplement
+      ? {
+          generatedAt: externalContext.webSupplement.generatedAt || "",
+          macroPolicy: compactExternalContextSection(externalContext.webSupplement.macroPolicy),
+          industryView: compactExternalContextSection(externalContext.webSupplement.industryView)
+        }
+      : undefined
+  };
+}
+
+function stableAnalysisInputForHash(value) {
+  if (Array.isArray(value)) return value.map(stableAnalysisInputForHash);
+  if (!value || typeof value !== "object") return value;
+  const volatileKeys = new Set(["cache", "generatedAt", "sourceUpdatedAt"]);
+  return Object.keys(value)
+    .sort()
+    .reduce((output, key) => {
+      if (volatileKeys.has(key)) return output;
+      output[key] = stableAnalysisInputForHash(value[key]);
+      return output;
+    }, {});
+}
+
+function buildFinancialAnalysisContext(financials, extras = {}) {
+  const quarterlyPoints = Array.isArray(financials.quarterly) ? financials.quarterly : [];
+  const annualPoints = Array.isArray(financials.annual) ? financials.annual : [];
+  const metricList = Array.isArray(financials.metrics) && financials.metrics.length ? financials.metrics : FINANCIAL_METRICS;
+  const sourcePoints = quarterlyPoints.length ? quarterlyPoints : annualPoints;
+  const points = sortFinancialPoints(sourcePoints);
+  const annual = sortFinancialPoints(annualPoints);
+  const metricMap = Object.fromEntries(metricList.map((metric) => [metric.key, metric]));
+  const selectedPoints = points.slice(-16);
+  const periodRows = selectedPoints.map((point) => {
+    const metrics = {};
+    for (const key of LLM_ANALYSIS_METRIC_KEYS) {
+      metrics[key] = valueObjectForAnalysis(point, key, financials, metricMap);
+    }
+    return {
+      period: financialPointLabel(point),
+      reportDate: point.date || "",
+      sourcePeriodType: point.sourcePeriodType || "",
+      derivation: point.derivation || "",
+      metrics
+    };
+  });
+  return {
+    company: {
+      market: financials.market,
+      symbol: financials.symbol,
+      name: financials.name,
+      currency: financials.currency,
+      displayUnit: financials.unitLabel,
+      profile: {
+        name: extras.profile?.name || "",
+        chineseName: extras.profile?.chineseName || "",
+        sector: extras.profile?.sector || "",
+        industry: extras.profile?.industry || "",
+        region: extras.profile?.region || "",
+        marketCap: extras.profile?.marketCap || "",
+        businessDescription: extras.profile?.businessDescription || "",
+        profileSource: extras.profile?.profileSource || "",
+        status: extras.profile?.status || ""
+      }
+    },
+    generatedAt: new Date().toISOString(),
+    source: financials.source,
+    sourceUpdatedAt: financials.generatedAt,
+    periodType: quarterlyPoints.length ? "quarterly" : "annual",
+    latestPeriod: financialPointLabel(points[points.length - 1]),
+    accuracyNotes: financials.accuracyNotes || [],
+    requiredRules: [
+      "只能基于本 JSON 中的 raw/display 数值、period 和 accuracyNotes 做分析。",
+      "必须结合 evidencePackage.documents 中的 textSample、excerpts 和 riskExcerpts 分析财报/公告正文；riskExcerpts 是服务端从财报、招股书或投资者关系公告中抽取的潜在风险线索。",
+      "隐藏风险必须重点核对：收入增长与经营现金流是否背离、应收账款和存货是否异常扩张、合同负债/预收是否支撑需求、毛利率是否承压、客户集中/关联交易/诉讼担保/减值/流动性风险是否出现。",
+      "现金流分析必须同时核对经营现金流、资本开支、自由现金流和期末现金余额；自由现金流为 null 时必须说明资本开支或经营现金流缺失。",
+      "商业质量分析必须基于 company.profile、evidencePackage、externalContext.companyOverride、财务指标之间的交叉验证；没有证据时必须写无法判断。",
+      "当前经济、货币政策和行业景气天花板只能基于 externalContext.macroPolicy 与 externalContext.industryView；未提供时不能编造。",
+      "如果 externalContext.macroPolicy 或 industryView 的 status 为 partial，必须把结论表述为分析框架或待验证变量，不能表述为实时确定结论。",
+      "如果 evidencePackage.coverage 中某类资料为 missing、partial 或 failed，相关结论必须降级为证据不足，并在 dataQuality 或对应章节说明还缺什么。",
+      "缺失值为 null 时必须说明无法判断，不能补全或猜测。",
+      "A股 flow 指标如标注 single-quarter，表示已经从累计值差分为单季值；stock 指标为期末余额。",
+      "美股季度数据只包含 SEC companyfacts 明确季度 frame 的事实。"
+    ],
+    externalContext: compactExternalContextForAnalysis(extras.externalContext || {}),
+    evidencePackage: compactEvidencePackageForAnalysis(extras.evidencePackage || {}),
+    metrics: LLM_ANALYSIS_METRIC_KEYS.map((key) => metricSnapshotForAnalysis(points, key, financials, metricMap)),
+    periods: periodRows,
+    annualReference: annual.slice(-6).map((point) => ({
+      period: financialPointLabel(point),
+      reportDate: point.date || "",
+      revenue: valueObjectForAnalysis(point, "revenue", financials, metricMap),
+      netIncome: valueObjectForAnalysis(point, "netIncome", financials, metricMap),
+      operatingCashFlow: valueObjectForAnalysis(point, "operatingCashFlow", financials, metricMap),
+      freeCashFlow: valueObjectForAnalysis(point, "freeCashFlow", financials, metricMap),
+      cash: valueObjectForAnalysis(point, "cash", financials, metricMap),
+      debtAssetRatio: valueObjectForAnalysis(point, "debtAssetRatio", financials, metricMap)
+    }))
+  };
+}
+
+function financialAnalysisResponseSchema() {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "summary",
+      "overall",
+      "growth",
+      "profitability",
+      "cashFlow",
+      "balanceSheet",
+      "productMoat",
+      "pricingPower",
+      "durability",
+      "macroPolicy",
+      "industryCeiling",
+      "growthCertainty",
+      "risks",
+      "watchItems",
+      "dataQuality",
+      "disclaimer"
+    ],
+    properties: {
+      summary: { type: "string" },
+      overall: { type: "string" },
+      growth: { type: "array", items: { type: "string" } },
+      profitability: { type: "array", items: { type: "string" } },
+      cashFlow: { type: "array", items: { type: "string" } },
+      balanceSheet: { type: "array", items: { type: "string" } },
+      productMoat: { type: "array", items: { type: "string" } },
+      pricingPower: { type: "array", items: { type: "string" } },
+      durability: { type: "array", items: { type: "string" } },
+      macroPolicy: { type: "array", items: { type: "string" } },
+      industryCeiling: { type: "array", items: { type: "string" } },
+      growthCertainty: { type: "array", items: { type: "string" } },
+      risks: { type: "array", items: { type: "string" } },
+      watchItems: { type: "array", items: { type: "string" } },
+      dataQuality: { type: "array", items: { type: "string" } },
+      disclaimer: { type: "string" }
+    }
+  };
+}
+
+module.exports = {
+  LLM_ANALYSIS_METRIC_KEYS,
+  compactAnalysisText,
+  compactWebResultForAnalysis,
+  compactEvidencePackageForAnalysis,
+  compactExternalContextSection,
+  compactExternalContextForAnalysis,
+  stableAnalysisInputForHash,
+  buildFinancialAnalysisContext,
+  financialAnalysisResponseSchema
+};
