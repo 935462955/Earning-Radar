@@ -53,6 +53,7 @@ Shared ticker lookup:
 - `src/features/ashare/forecastMetrics.js`: A-share forecast net-income/growth extraction, range display formatting, and forecast text assembly.
 - `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
 - `src/features/ashare/quarterMetrics.js`: A-share cash-flow lookup metrics and cumulative-net-income single-quarter/QoQ derivation for ranking rows.
+- `src/features/ashare/rankingCandidates.js`: A-share ranking candidate symbol extraction, manual focus matching, actual-report de-duplication, and actual/forecast candidate merging.
 - `src/features/ashare/reporting.js`: A-share report-period labels, sequential report-date transitions, appointment/forecast disclosure dates, forecast grouping, and trading-session timing.
 - `src/features/ashare/reportNotices.js`: A-share formal report announcement input/key normalization, title scoring, notice text extraction, and Eastmoney announcement lookup.
 - `src/features/us/dates.js`: US filing/release date parsing helpers for English long dates and prior-year comparisons.

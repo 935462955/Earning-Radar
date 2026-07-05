@@ -54,6 +54,12 @@ const {
   attachAshareForecastNotices,
   fetchAsharePerformanceNoticeMap
 } = require("../features/ashare/forecastData");
+const {
+  ashareRowSymbol,
+  dedupeAshareActualRows,
+  mergeAshareRankingCandidates,
+  resolveAshareRowQueries
+} = require("../features/ashare/rankingCandidates");
 const { ashareMoney } = require("../features/ashare/format");
 const {
   ashareForecastNetIncome,
@@ -81,7 +87,6 @@ const {
   ashareForecastReportDate,
   ashareForecastGroupKey,
   groupAshareForecastRows,
-  ashareForecastDisclosureDate,
   isAshareForecastInDisclosureRange
 } = require("../features/ashare/reporting");
 const {
@@ -202,7 +207,7 @@ const { toDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = r
 const { decodeHtmlEntities, textFromHtmlFragment, stripHtml } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
 const { normalizeTicker, cikPad } = require("../core/symbols");
-const { loadUniverse, normalizedSearchText, loadTickerMap, resolveTickerQueries } = require("../features/universe");
+const { loadUniverse, loadTickerMap, resolveTickerQueries } = require("../features/universe");
 const AI_CONFIG = readAiConfig();
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
 
@@ -4872,93 +4877,6 @@ function mergeTextSignalsIntoRankingRow(row, textSignals) {
   return row;
 }
 
-function resolveAshareRowQueries(rows, queries = []) {
-  const matches = new Map();
-  const missing = [];
-  for (const query of queries) {
-    const codeMatch = String(query).match(/\d{6}/);
-    const code = codeMatch?.[0] || "";
-    const normalizedQuery = normalizedSearchText(query);
-    const match =
-      (code ? rows.find((row) => String(row.SECURITY_CODE || "").slice(0, 6) === code) : null) ||
-      rows.find((row) => normalizedSearchText(row.SECURITY_NAME_ABBR) === normalizedQuery) ||
-      rows.find((row) => normalizedSearchText(row.SECURITY_NAME_ABBR).startsWith(normalizedQuery)) ||
-      (normalizedQuery.length >= 2
-        ? rows.find((row) => normalizedSearchText(row.SECURITY_NAME_ABBR).includes(normalizedQuery))
-        : null);
-    if (!match) {
-      missing.push({
-        query,
-        reason: "指定公司未在最近披露窗口的 A股财报或业绩预告记录中匹配到"
-      });
-      continue;
-    }
-    const symbol = String(match.SECURITY_CODE || "").slice(0, 6);
-    const existing = matches.get(symbol) || { row: match, queries: [] };
-    existing.queries = sourceSet(...existing.queries, query);
-    matches.set(symbol, existing);
-  }
-  return { matches, missing };
-}
-
-function ashareCandidateSymbol(candidate) {
-  return String(candidate?.row?.SECURITY_CODE || "").slice(0, 6);
-}
-
-function ashareCandidateFilingDate(candidate) {
-  return candidate?.type === "forecast"
-    ? ashareForecastDisclosureDate(candidate.row)
-    : ashareDate(candidate?.row?.NOTICE_DATE);
-}
-
-function ashareCandidateReportDate(candidate) {
-  return candidate?.type === "forecast"
-    ? ashareForecastReportDate(candidate.row)
-    : ashareDate(candidate?.row?.REPORTDATE || candidate?.row?.REPORT_DATE);
-}
-
-function compareAshareCandidates(a, b) {
-  const filingDiff = String(ashareCandidateFilingDate(b)).localeCompare(String(ashareCandidateFilingDate(a)));
-  if (filingDiff !== 0) return filingDiff;
-  const reportDiff = String(ashareCandidateReportDate(b)).localeCompare(String(ashareCandidateReportDate(a)));
-  if (reportDiff !== 0) return reportDiff;
-  const sourceDiff = (a.type === "actual" ? 0 : 1) - (b.type === "actual" ? 0 : 1);
-  if (sourceDiff !== 0) return sourceDiff;
-  return ashareCandidateSymbol(a).localeCompare(ashareCandidateSymbol(b));
-}
-
-function mergeAshareRankingCandidates(actualRows = [], forecastRows = []) {
-  const actualPeriodKeys = new Set(
-    actualRows.map((row) => `${String(row.SECURITY_CODE || "").slice(0, 6)}:${ashareDate(row.REPORTDATE || row.REPORT_DATE)}`)
-  );
-  const forecastCandidates = [];
-  const forecastCoveredByReport = [];
-  for (const row of forecastRows) {
-    const key = `${String(row.SECURITY_CODE || "").slice(0, 6)}:${ashareForecastReportDate(row)}`;
-    if (actualPeriodKeys.has(key)) {
-      forecastCoveredByReport.push(row);
-      continue;
-    }
-    forecastCandidates.push({ type: "forecast", row });
-  }
-  const byCompany = new Map();
-  for (const candidate of [
-    ...actualRows.map((row) => ({ type: "actual", row })),
-    ...forecastCandidates
-  ]) {
-    const symbol = ashareCandidateSymbol(candidate);
-    if (!symbol) continue;
-    const existing = byCompany.get(symbol);
-    if (!existing || compareAshareCandidates(candidate, existing) < 0) {
-      byCompany.set(symbol, candidate);
-    }
-  }
-  return {
-    candidates: [...byCompany.values()].sort(compareAshareCandidates),
-    forecastCoveredByReport
-  };
-}
-
 async function getAshareRankings(force = false, options = parseRankingOptions(), progress = null) {
   const startedAt = Date.now();
   const range = recentDisclosureRange();
@@ -4984,21 +4902,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
   emitProgress(progress, "ashare-forecast-notices", `补齐 A股业绩预告真实公告时间：${forecastRowsRaw.length} 条`);
   const forecastNoticeResult = await attachAshareForecastNotices(forecastRowsRaw, force);
   const forecastRows = forecastNoticeResult.rows.filter((row) => isAshareForecastInDisclosureRange(row, range));
-  const deduped = new Map();
-  for (const row of rawRows) {
-    const key = row.SECUCODE || `${row.SECURITY_CODE}.SZ`;
-    const existing = deduped.get(key);
-    const dateDiff = String(ashareDate(row.NOTICE_DATE)).localeCompare(ashareDate(existing?.NOTICE_DATE));
-    const periodDiff = String(row.REPORTDATE || "").localeCompare(String(existing?.REPORTDATE || ""));
-    if (!existing || dateDiff > 0 || (dateDiff === 0 && periodDiff > 0)) {
-      deduped.set(key, row);
-    }
-  }
-  const actualRows = [...deduped.values()].sort((a, b) => {
-    const filingDiff = String(ashareDate(b.NOTICE_DATE)).localeCompare(ashareDate(a.NOTICE_DATE));
-    if (filingDiff !== 0) return filingDiff;
-    return String(a.SECURITY_CODE || "").localeCompare(String(b.SECURITY_CODE || ""));
-  });
+  const actualRows = dedupeAshareActualRows(rawRows);
   const mergedCandidates = mergeAshareRankingCandidates(actualRows, forecastRows);
   const rows = mergedCandidates.candidates.map((candidate) => candidate.row);
   const manualRows = resolveAshareRowQueries(rows, options.focusCompanyQueries);
@@ -5013,7 +4917,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
   const allRanked = mergedCandidates.candidates
     .map((candidate) => {
       const row = candidate.row;
-      const code = String(row.SECURITY_CODE || "").slice(0, 6);
+      const code = ashareRowSymbol(row);
       const manual = manualRows.matches.get(code);
       if (candidate.type === "forecast") {
         return ashareForecastRowToRanking(
@@ -5127,7 +5031,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
       manualCompanyMissing: manualRows.missing.length,
       noPositiveScore: allRanked.length - positive.length,
       notEnrichedDueLimit: positive.filter((row) => !rankedMap.has(row.symbol) && !row.forced).length,
-      marketDataMissing: rows.filter((row) => !quoteMap.has(String(row.SECURITY_CODE || "").slice(0, 6))).length,
+      marketDataMissing: rows.filter((row) => !quoteMap.has(ashareRowSymbol(row))).length,
       textDocsMissing: textDiagnostics.textDocsMissing.length,
       textScanFailures: textDiagnostics.textScanFailures.length,
       analysisCacheHits: 0,
@@ -5148,7 +5052,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
       reason: "同公司同报告期已有正式财报，榜单使用正式财报覆盖业绩预告"
     })),
     marketDataMissing: rows
-      .filter((row) => !quoteMap.has(String(row.SECURITY_CODE || "").slice(0, 6)))
+      .filter((row) => !quoteMap.has(ashareRowSymbol(row)))
       .slice(0, 500)
       .map((row) => ({
         symbol: row.SECURITY_CODE,
