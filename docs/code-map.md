@@ -58,6 +58,7 @@ Shared ticker lookup:
 - `src/features/ashare/rankingRows.js`: A-share actual-report and forecast ranking row scoring, signal construction, metric payload shaping, and custom findings.
 - `src/features/ashare/reporting.js`: A-share report-period labels, sequential report-date transitions, appointment/forecast disclosure dates, forecast grouping, and trading-session timing.
 - `src/features/ashare/reportNotices.js`: A-share formal report announcement input/key normalization, title scoring, notice text extraction, and Eastmoney announcement lookup.
+- `src/features/ashare/textSignals.js`: A-share PDF text signal scanning and merge-back scoring for ranking rows.
 - `src/features/us/dates.js`: US filing/release date parsing helpers for English long dates and prior-year comparisons.
 - `src/features/us/earningsRelease.js`: 8-K/6-K earnings-release exhibit discovery and release metric extraction.
 - `src/features/us/filings.js`: SEC filing form groups, recent filing normalization, accession lookup, filing-date range checks, and ranking/release filing selection.
