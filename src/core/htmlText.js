@@ -16,7 +16,20 @@ function textFromHtmlFragment(value = "") {
     .trim();
 }
 
+function stripHtml(html) {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#160;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 module.exports = {
   decodeHtmlEntities,
-  textFromHtmlFragment
+  textFromHtmlFragment,
+  stripHtml
 };

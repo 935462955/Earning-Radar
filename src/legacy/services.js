@@ -95,7 +95,7 @@ const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
 const { hashKey, ensureCacheDir, readCache, writeCache } = require("../core/cache");
 const { toDateOnly, parseDate, addDays, dateRange, daysBetween, ashareDate } = require("../core/date");
-const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
+const { decodeHtmlEntities, textFromHtmlFragment, stripHtml } = require("../core/htmlText");
 const { clampNumber, finiteOrNull, firstFiniteOrNull } = require("../core/number");
 const { normalizeTicker, cikPad } = require("../core/symbols");
 const { loadUniverse, normalizedSearchText, loadTickerMap, resolveTickerQueries } = require("../features/universe");
@@ -380,18 +380,6 @@ function customFindingsFromMetrics(metrics, options = {}) {
     }
   }
   return findings;
-}
-
-function stripHtml(html) {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&#160;/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function docsToScan(cik, filings, rankingFiling, range) {

@@ -52,7 +52,7 @@ Shared ticker lookup:
 - `src/core/date.js`: date parsing, date ranges, day offsets, and A-share date normalization.
 - `src/core/httpClient.js`: `fetch` wrapper with timeout and a small async delay helper.
 - `src/core/async.js`: small async control-flow helpers, currently bounded parallel `mapLimit`.
-- `src/core/htmlText.js`: HTML entity decoding and HTML-fragment to plain-text cleanup.
+- `src/core/htmlText.js`: HTML entity decoding, HTML-fragment text extraction, and full HTML stripping for SEC/web evidence scans.
 - `src/core/number.js`: numeric coercion/clamping helpers shared by route option parsing, financial metrics, and clients.
 - `src/core/text.js`: shared text normalization used by signal scanning and PDF extraction.
 - `src/core/symbols.js`: ticker normalization and SEC CIK formatting helpers.
