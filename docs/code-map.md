@@ -23,7 +23,7 @@ This project is being refactored in small, verifiable steps. The current split k
 | --- | --- | --- |
 | US ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getRankings` and related SEC helpers | `src/features/ranking/us/` |
 | A-share ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getAshareRankings` and Eastmoney helpers | `src/features/ranking/cn/` |
-| Earnings calendars | `src/features/calendar/index.js` | `src/legacy/services.js` `getCalendar`, `getAshareCalendar` | `src/features/calendar/` |
+| Earnings calendars | `src/features/calendar/index.js` | `src/features/calendar/us.js` for US, `src/legacy/services.js` for A-share | `src/features/calendar/` |
 | Company profiles | `src/features/companyProfiles/index.js` | `src/features/companyProfiles/service.js` | `src/features/companyProfiles/` |
 | Financial statements | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancials`, `getUsFinancials`, `getAshareFinancials` | `src/features/financials/` |
 | Financial AI analysis | `src/features/financials/index.js` | `src/legacy/services.js` `getFinancialLlmAnalysis` and evidence/context helpers | `src/features/analysis/` |
@@ -52,6 +52,7 @@ Shared ticker lookup:
 - `src/features/us/market.js`: US stock quote links and SEC filing URL builders.
 - `src/features/us/metrics.js`: SEC/XBRL concept mapping for US ranking metrics.
 - `src/features/us/releaseTables.js`: earnings-release HTML table row extraction and numeric cell parsing.
+- `src/features/calendar/us.js`: Nasdaq earnings calendar daily fetch/cache, monthly calendar payloads, ranking calendar universe discovery, and next-earnings lookahead.
 
 ## Backend Core Utilities
 
