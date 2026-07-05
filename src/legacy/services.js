@@ -147,8 +147,13 @@ const {
   analysisCacheName
 } = require("../features/ranking/candidates");
 const {
-  compareRankingRows
+  compareRankingRows,
+  sortRankingRows
 } = require("../features/ranking/rows");
+const {
+  selectLimitedItems,
+  selectDisplayRowsWithForced
+} = require("../features/ranking/selection");
 const {
   sortDiagnosticsByFilingDate,
   createRankingDiagnostics,
@@ -1332,18 +1337,9 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
     candidates.push(...releaseCandidates);
   }
   const orderedCandidates = sortCandidatesByDisclosureTime(candidates);
-  const selectedCandidates = [];
-  const selectedSymbols = new Set();
-  for (const candidate of orderedCandidates) {
-    if (selectedCandidates.length < options.analysisLimit || candidate.forced) {
-      if (!selectedSymbols.has(candidate.symbol)) {
-        selectedCandidates.push(candidate);
-        selectedSymbols.add(candidate.symbol);
-      }
-    }
-  }
-  diagnostics.notEnrichedDueLimit = orderedCandidates
-    .filter((candidate) => !selectedSymbols.has(candidate.symbol) && !candidate.forced)
+  const candidateSelection = selectLimitedItems(orderedCandidates, { limit: options.analysisLimit });
+  const selectedCandidates = candidateSelection.selected;
+  diagnostics.notEnrichedDueLimit = candidateSelection.skipped
     .map((candidate) =>
       candidateSummary(
         candidate,
@@ -4951,11 +4947,14 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
       );
     })
     .sort(compareRankingRows);
-  const positive = allRanked.filter(isBrightRankingRow);
-  const rankedMap = new Map();
-  for (const row of positive.slice(0, options.analysisLimit)) rankedMap.set(row.symbol, row);
-  for (const row of allRanked.filter((item) => item.forced)) rankedMap.set(row.symbol, row);
-  const ranked = [...rankedMap.values()].sort(compareRankingRows);
+  const rankingSelection = selectDisplayRowsWithForced(allRanked, {
+    limit: options.analysisLimit,
+    displayFn: isBrightRankingRow,
+    sortFn: sortRankingRows
+  });
+  const positive = rankingSelection.displayRows;
+  const rankedMap = rankingSelection.selectedMap;
+  const ranked = rankingSelection.selected;
   emitProgress(progress, "next-earnings", `按报告期分组读取 A股下次财报日期：${ranked.length} 家`);
   const nextAppointments = await getNextAshareAppointmentMapForRows(ranked, force);
   for (const row of ranked) {
