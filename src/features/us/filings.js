@@ -32,10 +32,39 @@ function inDateRange(value, start, end) {
   return value >= start && value <= end;
 }
 
+function latestRankingFiling(filings, range) {
+  return filings.find(
+    (filing) =>
+      RESULT_FORMS.has(filing.form) && inDateRange(filing.filingDate, range.start, range.today)
+  );
+}
+
+function latestEarningsReleaseFilings(filings, range) {
+  return filings
+    .filter((filing) => EARNINGS_RELEASE_FORMS.has(filing.form))
+    .filter((filing) => inDateRange(filing.filingDate, range.start, range.today))
+    .slice(0, 6);
+}
+
+function latestFormalFilingAfter(filings = [], releaseFiling, range) {
+  if (!releaseFiling?.filingDate) return null;
+  return (
+    filings
+      .filter((filing) => RESULT_FORMS.has(filing.form))
+      .filter((filing) => inDateRange(filing.filingDate, range.start, range.today))
+      .filter((filing) => String(filing.filingDate || "") >= String(releaseFiling.filingDate || ""))
+      .filter((filing) => filing.primaryDocument && filing.accessionNumber)
+      .sort((a, b) => String(b.filingDate || "").localeCompare(String(a.filingDate || "")))[0] || null
+  );
+}
+
 module.exports = {
   RESULT_FORMS,
   EARNINGS_RELEASE_FORMS,
   TEXT_FORMS,
   zipFilings,
-  inDateRange
+  inDateRange,
+  latestRankingFiling,
+  latestEarningsReleaseFilings,
+  latestFormalFilingAfter
 };
