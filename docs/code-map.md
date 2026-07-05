@@ -1,6 +1,6 @@
 # Earnings Radar Code Map
 
-This project is being refactored in small, verifiable steps. The current split keeps the large business implementation in a legacy module while moving entry, routing, feature entrypoints, runtime config, and developer tooling into dedicated files.
+This project has been refactored so HTTP routes enter stable feature modules first. `src/legacy/services.js` is now only a small compatibility facade for older imports; backend business logic lives under `src/features/*`, with shared primitives in `src/core`, source adapters in `src/clients`, and route wiring in `src/http`.
 
 ## Runtime Entry
 
@@ -14,14 +14,14 @@ This project is being refactored in small, verifiable steps. The current split k
 - `src/http/static.js`: static file serving and extension content types.
 - `src/http/rankingStream.js`: ranking SSE progress stream orchestration.
 - `src/core/`: small shared primitives such as JSON file reads, cache reads/writes, HTTP fetch timeouts, and symbol normalization.
-- `src/features/*/index.js`: feature entrypoints used by HTTP routes. These currently delegate to legacy implementations.
-- `src/legacy/services.js`: temporary implementation module containing the existing business logic. Shared config/cache/fetch primitives have been extracted; future refactors should move data-source clients and feature logic from here into feature modules.
+- `src/features/*/index.js`: feature entrypoints used by HTTP routes.
+- `src/legacy/services.js`: thin compatibility facade that re-exports selected feature services for older imports; it should not contain new business logic.
 
 ## Backend Feature Boundaries
 
 | Feature | Current route entrypoint | Current implementation | Target internal module |
 | --- | --- | --- | --- |
-| US ranking | `src/features/ranking/index.js` | `src/legacy/services.js` `getRankings` and related SEC helpers | `src/features/ranking/us/` |
+| US ranking | `src/features/ranking/index.js` | `src/features/ranking/usService.js` plus `src/features/us/*` helpers | `src/features/ranking/us/` |
 | A-share ranking | `src/features/ranking/index.js` | `src/features/ranking/ashareService.js` plus `src/features/ashare/*` helpers | `src/features/ranking/cn/` |
 | Earnings calendars | `src/features/calendar/index.js` | `src/features/calendar/us.js` and `src/features/calendar/ashare.js` | `src/features/calendar/` |
 | Company profiles | `src/features/companyProfiles/index.js` | `src/features/companyProfiles/service.js` | `src/features/companyProfiles/` |
@@ -35,6 +35,7 @@ This project is being refactored in small, verifiable steps. The current split k
 Shared ticker lookup:
 
 - `src/features/ranking/constants.js`: ranking diagnostics and signal-pattern cache version constants.
+- `src/features/ranking/usService.js`: US ranking orchestration, including SEC frame/companyfacts candidates, earnings-release fallback, text-signal enrichment, next-earnings attachment, price reaction enrichment, and diagnostics packaging.
 - `src/features/ranking/ashareService.js`: A-share ranking orchestration, including recent actual-report/forecast source assembly, shared scoring selection, announcement/PDF enrichment, and diagnostics packaging.
 - `src/features/ranking/candidates.js`: ranking candidate disclosure-time sorting, bright-row filtering, and analysis cache key generation.
 - `src/features/ranking/diagnostics.js`: ranking diagnostics object creation, candidate summaries, count aggregation, and diagnostic delta merging.
@@ -159,4 +160,4 @@ Target frontend split:
 - `pnpm dev:web`: run only Vite and proxy `/api` to the Node server.
 - `pnpm build`: build the static frontend with Vite.
 
-During the transition, prefer moving one feature at a time out of `src/legacy/services.js`, then verifying the matching feature entrypoint and API route before moving the next feature. Keep the `features/*/index.js` files as stable public interfaces for the HTTP layer.
+When adding or changing backend behavior, prefer the feature service under `src/features/*` as the primary home, keep `features/*/index.js` as the HTTP-facing public interface, and leave `src/legacy/services.js` as a compatibility re-export only.
