@@ -39,6 +39,7 @@ Shared ticker lookup:
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
 - `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
 - `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
+- `src/features/us/filings.js`: SEC filing form groups, recent filing normalization, and filing-date range checks.
 - `src/features/us/market.js`: US stock quote links and SEC filing URL builders.
 
 ## Backend Core Utilities

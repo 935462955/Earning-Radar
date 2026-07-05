@@ -74,6 +74,13 @@ const {
   parseRankingOptions,
   rankingOptionsFingerprint
 } = require("../features/ranking/options");
+const {
+  RESULT_FORMS,
+  EARNINGS_RELEASE_FORMS,
+  TEXT_FORMS,
+  zipFilings,
+  inDateRange
+} = require("../features/us/filings");
 const { usStockSymbol, usStockLinks, stockUrl, secFilingUrl } = require("../features/us/market");
 const { mapLimit } = require("../core/async");
 const { sourceSet } = require("../core/collections");
@@ -103,23 +110,6 @@ const CODEX_COMMAND = process.env.CODEX_COMMAND || CODEX_SETTINGS.command || "co
 const CODEX_MODEL = process.env.CODEX_MODEL || CODEX_SETTINGS.model || "";
 const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 180000);
 const CODEX_SANDBOX = process.env.CODEX_SANDBOX || CODEX_SETTINGS.sandbox || "read-only";
-
-const RESULT_FORMS = new Set(["10-Q", "10-K", "20-F", "40-F"]);
-const EARNINGS_RELEASE_FORMS = new Set(["8-K", "6-K"]);
-const TEXT_FORMS = new Set([
-  "10-Q",
-  "10-K",
-  "20-F",
-  "40-F",
-  "8-K",
-  "6-K",
-  "S-1",
-  "S-1/A",
-  "F-1",
-  "F-1/A",
-  "424B4",
-  "424B5"
-]);
 
 const METRICS = {
   revenue: {
@@ -330,23 +320,6 @@ function reportingFrame(now = new Date()) {
     priorFrame: `CY${year - 1}Q${quarter}`,
     label: `${year} Q${quarter}`
   };
-}
-
-function zipFilings(recent) {
-  if (!recent?.form) return [];
-  return recent.form.map((form, index) => ({
-    form,
-    filingDate: recent.filingDate?.[index] || "",
-    reportDate: recent.reportDate?.[index] || "",
-    accessionNumber: recent.accessionNumber?.[index] || "",
-    primaryDocument: recent.primaryDocument?.[index] || "",
-    primaryDocDescription: recent.primaryDocDescription?.[index] || ""
-  }));
-}
-
-function inDateRange(value, start, end) {
-  if (!value) return false;
-  return value >= start && value <= end;
 }
 
 function conceptSeries(facts, metric) {
