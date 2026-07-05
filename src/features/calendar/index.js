@@ -1,5 +1,5 @@
 const { getCalendar } = require("./us");
-const { getAshareCalendar } = require("../../legacy/services");
+const { getAshareCalendar } = require("./ashare");
 
 module.exports = {
   getUsCalendar: getCalendar,
