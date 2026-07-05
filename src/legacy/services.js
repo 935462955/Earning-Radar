@@ -142,6 +142,9 @@ const {
   analysisCacheName
 } = require("../features/ranking/candidates");
 const {
+  compareRankingRows
+} = require("../features/ranking/rows");
+const {
   sortDiagnosticsByFilingDate,
   createRankingDiagnostics,
   candidateSummary,
@@ -1398,12 +1401,7 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
 
   const ranked = rowsInDisclosureWindow
     .filter(isBrightRankingRow)
-    .sort((a, b) => {
-      const filingDiff = String(b.filing.filingDate || "").localeCompare(String(a.filing.filingDate || ""));
-      if (filingDiff !== 0) return filingDiff;
-      if (b.score !== a.score) return b.score - a.score;
-      return a.symbol.localeCompare(b.symbol);
-    });
+    .sort(compareRankingRows);
   diagnostics.noPositiveScore.push(
     ...rowsInDisclosureWindow
       .filter((row) => !isBrightRankingRow(row))
@@ -5048,22 +5046,12 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
         )
       );
     })
-    .sort((a, b) => {
-      const filingDiff = String(b.filing.filingDate || "").localeCompare(String(a.filing.filingDate || ""));
-      if (filingDiff !== 0) return filingDiff;
-      if (b.score !== a.score) return b.score - a.score;
-      return a.symbol.localeCompare(b.symbol);
-    });
+    .sort(compareRankingRows);
   const positive = allRanked.filter(isBrightRankingRow);
   const rankedMap = new Map();
   for (const row of positive.slice(0, options.analysisLimit)) rankedMap.set(row.symbol, row);
   for (const row of allRanked.filter((item) => item.forced)) rankedMap.set(row.symbol, row);
-  const ranked = [...rankedMap.values()].sort((a, b) => {
-    const filingDiff = String(b.filing.filingDate || "").localeCompare(String(a.filing.filingDate || ""));
-    if (filingDiff !== 0) return filingDiff;
-    if (b.score !== a.score) return b.score - a.score;
-    return a.symbol.localeCompare(b.symbol);
-  });
+  const ranked = [...rankedMap.values()].sort(compareRankingRows);
   emitProgress(progress, "next-earnings", `按报告期分组读取 A股下次财报日期：${ranked.length} 家`);
   const nextAppointments = await getNextAshareAppointmentMapForRows(ranked, force);
   for (const row of ranked) {
@@ -5131,12 +5119,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
     const textSignals = await scanAsharePdfSignals(row, force, textDiagnostics, options);
     mergeTextSignalsIntoRankingRow(row, textSignals);
   });
-  ranked.sort((a, b) => {
-    const filingDiff = String(b.filing.filingDate || "").localeCompare(String(a.filing.filingDate || ""));
-    if (filingDiff !== 0) return filingDiff;
-    if (b.score !== a.score) return b.score - a.score;
-    return a.symbol.localeCompare(b.symbol);
-  });
+  ranked.sort(compareRankingRows);
   await attachAnnouncementReactions(ranked, "cn", force, progress);
   const diagnostics = {
     version: 1,

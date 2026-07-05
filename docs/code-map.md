@@ -40,6 +40,7 @@ Shared ticker lookup:
 - `src/features/ranking/options.js`: ranking query-string option parsing, custom keyword parsing, focus-company parsing, and cache fingerprinting.
 - `src/features/ranking/ranges.js`: ranking quarter/reporting-frame helpers and recent disclosure lookback windows.
 - `src/features/ranking/releaseCandidates.js`: earnings-release fallback cache keys and cached candidate hydration.
+- `src/features/ranking/rows.js`: cross-market ranking row ordering helpers shared by US and A-share final ranked lists.
 - `src/features/ranking/scoring.js`: shared ranking growth, margin, number display, scoring, custom finding, and metric payload helpers.
 - `src/features/ranking/signals.js`: ranking signal regex catalog, custom keyword matching, evidence context extraction, and signal de-duplication.
 - `src/features/ranking/textScan.js`: SEC text document selection, text fetch/strip, ranking signal scan, and scan diagnostics.
