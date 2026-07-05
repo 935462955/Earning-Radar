@@ -46,6 +46,7 @@ Shared ticker lookup:
 - `src/features/universe/tickerMap.js`: SEC ticker/name map loading, Chinese alias handling, and focus-company query matching.
 - `src/features/ashare/market.js`: A-share secucode conversion, Eastmoney stock/report/notice URLs, market-cap display, and quote loading.
 - `src/features/ashare/prices.js`: A-share historical daily price loading from Eastmoney with Sina fallback.
+- `src/features/ashare/reporting.js`: A-share report-period labels, sequential report-date transitions, appointment/forecast disclosure dates, forecast grouping, and trading-session timing.
 - `src/features/us/dates.js`: US filing/release date parsing helpers for English long dates and prior-year comparisons.
 - `src/features/us/earningsRelease.js`: 8-K/6-K earnings-release exhibit discovery and release metric extraction.
 - `src/features/us/filings.js`: SEC filing form groups, recent filing normalization, accession lookup, filing-date range checks, and ranking/release filing selection.
