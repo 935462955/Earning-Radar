@@ -361,6 +361,15 @@ function researchGapText(result = {}, verification = null) {
   const targetGaps = Array.isArray(analysis.targets)
     ? analysis.targets.flatMap((target) => [
         ...(target?.missingEvidence || []),
+        ...(target?.leaderValidation?.missingEvidence || []),
+        ...(target?.leaderValidation?.redFlags || []),
+        ...(Array.isArray(target?.leaderValidation?.checks)
+          ? target.leaderValidation.checks.flatMap((item) => [
+              item?.summary,
+              ...(item?.missingEvidence || []),
+              ...(item?.risks || [])
+            ])
+          : []),
         target?.valuationView,
         target?.growthView,
         target?.supplyDemandView
@@ -396,6 +405,9 @@ function researchGapFlags(result = {}, verification = null) {
     supplyDemand:
       hasGap(/(供不应求|供需|卖方市场|满产|交付|排产|配额|涨价|价格|库存|产能|订单)/) ||
       hasLowScore("supplyDemand", 65),
+    calculator: hasGap(/(计算器|测算|市占率|份额|单价|毛利率|产能利用率|营收测算|利润测算|可量化)/),
+    management: hasGap(/(管理层|高管|实控人|创始人|增持|减持|回购|股权激励|锁定期)/),
+    institution: hasGap(/(机构|北向|公募|社保|股东户数|股东人数|筹码|调研频次|研报覆盖|盈利预测)/),
     freshness: hasGap(/(2024|2023|过时|旧数据|时间窗口|近期|当前|最新|背景资料)/)
   };
 }
@@ -407,6 +419,9 @@ function researchGapLabels(flags = {}) {
   if (flags.product) labels.push("生活/产品入口证据");
   if (flags.companyCoverage) labels.push("公司级财报/IR覆盖");
   if (flags.supplyDemand) labels.push("供需硬证据");
+  if (flags.calculator) labels.push("计算器测算证据");
+  if (flags.management) labels.push("管理层增减持证据");
+  if (flags.institution) labels.push("机构/筹码验证证据");
   if (flags.freshness) labels.push("近期性证据");
   return labels;
 }
@@ -464,6 +479,30 @@ function forcedResearchGapQueries(job, result = {}, verification = null, usedQue
     for (const industry of industryTerms.slice(0, 5)) {
       queries.push(`${recent} ${industry} 价格指数 库存 供需 出货量 订单 产能利用率`);
       queries.push(`${recent} ${industry} 行业协会 数据 价格 库存 产能 出货 景气`);
+    }
+  }
+
+  if (flags.calculator) {
+    for (const target of targetTerms.slice(0, 6)) {
+      queries.push(`${recent} ${target} 市占率 单价 毛利率 产能利用率 订单 测算`);
+      queries.push(`${recent} ${target} 收入拆分 产品价格 客户 产能 利润测算`);
+    }
+    for (const industry of industryTerms.slice(0, 4)) {
+      queries.push(`${recent} ${industry} 渗透率 市场空间 单价 毛利率 行业测算`);
+    }
+  }
+
+  if (flags.management) {
+    for (const target of targetTerms.slice(0, 8)) {
+      queries.push(`${recent} ${target} 高管 增持 减持 回购 股权激励 实控人 公告`);
+      queries.push(`${recent} ${target} 董监高 持股变动 减持计划 增持计划 交易所 公告`);
+    }
+  }
+
+  if (flags.institution) {
+    for (const target of targetTerms.slice(0, 8)) {
+      queries.push(`${recent} ${target} 北向 公募 社保 持仓 股东户数 机构调研 研报覆盖`);
+      queries.push(`${recent} ${target} 盈利预测 上调 机构覆盖 调研频次 股东人数`);
     }
   }
 
@@ -549,14 +588,16 @@ function buildResearchPlanContext(input, options = {}) {
       "从财报、调研、交流、投研、券商个股/行业数据、行业数据库和交易所公告观察行业是否处于景气上行、拐点或爆满。",
       "从新闻/政策入口观察政策扶持、产业建设和公司发展是否共振。",
       "优先寻找持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且供不应求/卖方市场的公司。",
-      "最终推荐标的需要按行业景气、业绩涨幅、增长持续性、估值低估、供不应求五项拆开验证；缺少估值或供需证据时应安排补搜。"
+      "赛道层先验证渗透率 5%-25% 甜蜜点、技术/市场/需求/价格四类拐点和赛道红线。",
+      "细分层优先寻找供给扩张慢、认证壁垒高、需求刚性、可量化测算的瓶颈环节。",
+      "最终推荐标的需要按行业景气、业绩涨幅、增长持续性、估值低估、供不应求五项拆开评分，并额外按七项龙头验证逐条给证据：业绩超高增速、新产品/新市场、大天花板、满产/排队/溢价、计算器测算、管理层验证、机构/筹码验证；缺证据必须安排补搜。"
     ],
     marketPulse: options.marketPulse || null,
     sourceRules: [
       "如果 marketPulse 存在，必须先从最近市场脉冲资料中提炼热点行业和主题，再生成 searchTopics；不要用固定行业名单替代联网线索。",
       "优先搜索多源资料：公司公告/财报/IR、交易所/SEC/巨潮、券商个股数据、券商行业数据、行业协会、政府统计、政策原文、招投标/项目建设和可信财经媒体；券商研报只是其中一种来源。",
       "搜索查询要可执行、具体、覆盖行业词、时间范围和证据方向。",
-      "计划里必须安排用于验证推荐标的的搜索：业绩高增、订单/供需/价格/产能、估值低估/同业估值、增长持续性。",
+      "计划里必须安排用于验证推荐标的的搜索：业绩高增、订单/供需/价格/产能、估值低估/同业估值、增长持续性、管理层增减持、机构持仓/股东户数/研报覆盖。",
       "估值、供需、行业景气、政策和公司级验证不能因为没有研报就判缺失；必须先尝试用公告、券商数据页、行业数据库、政府/协会、财经新闻等替代来源补证。",
       "计划里必须安排近期补证；2024/2023 资料只能作为背景，不应替代当前窗口内的政策、供需、估值和公司级证据。",
       "后续执行阶段会抓取正文/PDF；搜索摘要只能作为线索，不能作为强证据。"
@@ -680,6 +721,8 @@ function buildResearchVerificationContext(job, result, verificationAttempt = 0) 
       "需要覆盖生活/产品、专业数据、新闻/政策三条调研入口；专业数据既包括研报，也包括公告、财报、券商个股/行业数据、行业数据库和交易所披露。",
       "必须标出证据缺口、反证、行业风险、标的风险和后续跟踪项。",
       "推荐标的必须逐项验证：行业景气、业绩涨幅大、预计持续增长、价值低估、产品供不应求；不能把需求增加直接等同供不应求。",
+      "推荐标的还必须按七项龙头验证给出证据：业绩超高增速、新产品/新市场/决定性利好、大天花板、满产/排队/溢价、计算器测算、管理层验证、机构/筹码验证。",
+      "七项验证缺失时，必须在 missingQueries 指明下一轮要查的公告、财报、调研纪要、行业价格/库存、估值、管理层增减持或机构持仓来源。",
       "估值、政策原文、产品/客户数据、公司级财报/IR、供需硬证据任一关键项仍缺失时，status 不应为 pass，应在 missingQueries 给出跨来源补搜，而不是只要求补研报。",
       "如果资料不足以支撑结论，应给出 missingQueries 继续补搜。"
     ]

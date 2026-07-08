@@ -59,6 +59,37 @@ function researchAnalysisResponseSchema() {
       supplyDemand: stringArray
     }
   };
+  const leaderValidationCheck = {
+    type: "object",
+    additionalProperties: false,
+    required: ["key", "label", "status", "score", "summary", "evidence", "missingEvidence", "risks"],
+    properties: {
+      key: { type: "string" },
+      label: { type: "string" },
+      status: { type: "string" },
+      score: { type: "number" },
+      summary: { type: "string" },
+      evidence: stringArray,
+      missingEvidence: stringArray,
+      risks: stringArray
+    }
+  };
+  const leaderValidation = {
+    type: "object",
+    additionalProperties: false,
+    required: ["score", "level", "summary", "checks", "redFlags", "missingEvidence"],
+    properties: {
+      score: { type: "number" },
+      level: { type: "string" },
+      summary: { type: "string" },
+      checks: {
+        type: "array",
+        items: leaderValidationCheck
+      },
+      redFlags: stringArray,
+      missingEvidence: stringArray
+    }
+  };
   return {
     type: "object",
     additionalProperties: false,
@@ -81,12 +112,29 @@ function researchAnalysisResponseSchema() {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["industry", "heatScore", "trend", "confidence", "evidence", "drivers", "risks", "relatedTargets"],
+          required: [
+            "industry",
+            "heatScore",
+            "trend",
+            "confidence",
+            "penetrationView",
+            "inflectionSignals",
+            "bottleneckSegments",
+            "exclusionRedFlags",
+            "evidence",
+            "drivers",
+            "risks",
+            "relatedTargets"
+          ],
           properties: {
             industry: { type: "string" },
             heatScore: { type: "number" },
             trend: { type: "string" },
             confidence: { type: "string" },
+            penetrationView: { type: "string" },
+            inflectionSignals: stringArray,
+            bottleneckSegments: stringArray,
+            exclusionRedFlags: stringArray,
             evidence: stringArray,
             drivers: stringArray,
             risks: stringArray,
@@ -109,6 +157,7 @@ function researchAnalysisResponseSchema() {
             "logic",
             "criteriaScores",
             "criteriaEvidence",
+            "leaderValidation",
             "valuationView",
             "growthView",
             "supplyDemandView",
@@ -128,6 +177,7 @@ function researchAnalysisResponseSchema() {
             logic: { type: "string" },
             criteriaScores,
             criteriaEvidence,
+            leaderValidation,
             valuationView: { type: "string" },
             growthView: { type: "string" },
             supplyDemandView: { type: "string" },
@@ -273,10 +323,14 @@ function buildResearchAnalysisContext(input, sources, searches) {
       "推荐标的不是买入建议，而是后续重点研究候选。",
       "推荐标的应尽量同时满足：所处行业景气、业绩涨幅大、预计增长可持续、价值相对低估、产品供不应求或卖方市场。",
       "必须拆开判断五项：industryHeat、earningsGrowth、growthDurability、valuation、supplyDemand，分别给 0-100 分和证据。",
+      "还必须按十倍股启动初期七项验证输出 leaderValidation.checks：1 业绩超高增速且主业驱动；2 新产品/新市场/决定性利好；3 业务具备现象级想象力和大天花板；4 财报/调研出现满产、排队、溢价、合同负债、产能利用率等供需硬信号；5 逻辑经得起计算器测算；6 管理层增持/减持验证；7 机构偏好、股东户数、研报覆盖和盈利预测趋势。",
+      "赛道层优先判断渗透率 5%-25% 的甜蜜点，并寻找技术拐点、市场拐点、需求拐点、价格拐点；渗透率过低、成熟红海、产能持续扩张且需求萎缩、只有题材无落地产品要降级或列入 redFlags。",
+      "细分环节优先找扩产周期长、认证壁垒高、需求刚性、可量化测算的中游设备/材料/核心零部件；下游价格战和上游强周期要写清风险。",
       "价值低估需要估值或财务证据，例如 PE/PB/PS/EV/EBITDA/PEG、历史估值分位、同业比较、现金流收益率、利润与市值匹配度；没有估值证据则 valuation 必须偏低并写入 missingEvidence。",
       "供不应求需要明确证据，例如供给偏紧、产能满载、交付周期拉长、排产饱满、库存紧张、产品涨价、配额供应、订单超过产能。仅有需求增加/需求改善不能等同供不应求，只能作为较弱供需线索。",
       "增长可持续需要后续订单、合同负债、产能扩张、新品放量、价格趋势、行业周期、客户扩展或管理层指引等证据；只有单期业绩暴增必须降级。",
-      "如果某个标的缺少任一关键证据，不要强行推荐为高确定性；应降低 score/recommendationLevel，并在 missingEvidence 写清需要补查什么。"
+      "如果某个标的缺少任一关键证据，不要强行推荐为高确定性；应降低 score/recommendationLevel，并在 missingEvidence 和 leaderValidation.missingEvidence 写清需要补查什么。",
+      "一票否决或高风险要写入 leaderValidation.redFlags：合同负债不涨且产成品存货暴增、主业靠一次性收益、同行短期大扩产、实控人/高管大额减持、市值过大导致十倍空间不足、缺少头部客户长期定点、只有概念未批量供货。"
     ],
     sourceRules: [
       "可用来源包括但不限于：公司公告/财报/IR、交易所/SEC/巨潮、东方财富/同花顺/雪球等个股与估值数据、行业协会/政府统计、券商/投行研报、可信财经媒体、政策原文、招投标和项目建设信息。",
@@ -286,7 +340,7 @@ function buildResearchAnalysisContext(input, sources, searches) {
       "source.freshnessStatus=background 的资料不得单独支撑当前景气、供不应求、估值低估或推荐候选结论；必须用 current 资料补证。",
       "impactScore 只是资料优先级代理分，不代表真实阅读数、买方覆盖度或结论可信度。",
       "搜索摘要只能作为线索；没有正文或多源印证时必须降级为待验证。",
-      "不得补充未出现在输入资料中的事实、标的或数字。"
+      "不得补充未出现在输入资料中的事实、标的或数字；缺证据时明确列缺口，不要编造 PE、订单、份额、产能利用率、股东人数或管理层增持。"
     ],
     sources: normalizedSources,
     searches: (searches || []).map((search) => ({

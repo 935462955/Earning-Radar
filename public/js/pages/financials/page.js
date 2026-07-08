@@ -5,6 +5,7 @@ import { state } from "../../core/state.js";
 import { renderFinancialAiPanel } from "./aiPanel.js";
 import { disposeFinancialCharts, renderFinancialCharts } from "./charts.js";
 import { financialDisplayPoints, financialPageParams } from "./helpers.js";
+import { renderFinancialLeaderValidation } from "./leaderValidation.js";
 import { ensureFinancialCompanyProfile, renderFinancialCompanyProfile } from "./profile.js";
 import { renderFinancialCards, renderFinancialTable } from "./summary.js";
 
@@ -31,6 +32,7 @@ function renderFinancials(payload) {
   renderFinancialCompanyProfile(payload);
   void ensureFinancialCompanyProfile(payload);
   renderFinancialCards(payload);
+  renderFinancialLeaderValidation(payload);
   if (!points.length) {
     disposeFinancialCharts();
     $("#financial-charts").innerHTML = '<div class="empty-cell">暂无历史财务数据。</div>';

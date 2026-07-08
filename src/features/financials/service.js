@@ -18,6 +18,7 @@ const {
   deriveAshareSingleQuarterPoints
 } = require("./asharePoints");
 const { FINANCIAL_METRICS } = require("./metrics");
+const { buildFinancialLeaderValidation } = require("./leaderValidation");
 const {
   US_FINANCIAL_CONCEPTS,
   inferUsFiscalYearEnd,
@@ -36,13 +37,21 @@ const {
 } = require("./usFacts");
 const { fetchNasdaqHistoricalPrices } = require("../us/prices");
 
+function withLeaderValidation(payload) {
+  if (!payload) return payload;
+  return {
+    ...payload,
+    leaderValidation: payload.leaderValidation || buildFinancialLeaderValidation(payload)
+  };
+}
+
 async function getAshareFinancials(symbol, force = false) {
   const code = String(symbol || "").replace(/\D/g, "").slice(0, 6);
   if (!code) throw new Error("缺少 A股代码");
   const cacheName = `ashare-financials-v7-${code}.json`;
   if (!force) {
     const cached = await readCache(cacheName, SEC_TTL);
-    if (cached) return { ...cached, cache: "hit" };
+    if (cached) return { ...withLeaderValidation(cached), cache: "hit" };
   }
 
   const [incomeRows, cashRows, hsf10BalanceRows, balanceRows, shareholderTrend] = await Promise.all([
@@ -87,6 +96,7 @@ async function getAshareFinancials(symbol, force = false) {
     shareholderTrend,
     recent: quarterly.slice(-16).reverse()
   };
+  payload.leaderValidation = buildFinancialLeaderValidation(payload);
   await writeCache(cacheName, payload);
   return { ...payload, cache: "fresh" };
 }
@@ -98,7 +108,7 @@ async function getUsFinancials(symbol, force = false, options = {}) {
   const cacheName = `${includeMarketCap ? "us-financials-v12" : "us-financials-core-v9"}-${normalized}.json`;
   if (!force) {
     const cached = await readCache(cacheName, SEC_TTL);
-    if (cached) return { ...cached, cache: "hit" };
+    if (cached) return { ...withLeaderValidation(cached), cache: "hit" };
   }
   const tickerMap = await loadTickerMap(force);
   const company = tickerMap.get(normalized);
@@ -198,6 +208,7 @@ async function getUsFinancials(symbol, force = false, options = {}) {
     shareholderTrend: [],
     recent: (quarterly.length ? quarterly : annual).slice(-16).reverse()
   };
+  payload.leaderValidation = buildFinancialLeaderValidation(payload);
   await writeCache(cacheName, payload);
   return { ...payload, cache: "fresh" };
 }

@@ -2120,6 +2120,315 @@ body[data-market="cn"] .ticker-stack em {
   color: #244b83;
 }
 
+.leader-validation-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.leader-validation-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.leader-validation-header span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.leader-validation-header h2 {
+  margin: 4px 0;
+  font-size: 22px;
+}
+
+.leader-validation-header p,
+.leader-methodology {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 720;
+  line-height: 1.55;
+}
+
+.leader-total-score {
+  display: inline-grid;
+  min-width: 54px;
+  height: 42px;
+  place-items: center;
+  border-radius: 8px;
+  background: #eef4ff;
+  color: #244b83;
+  font-size: 22px;
+  font-weight: 860;
+}
+
+.leader-total-score.good,
+.leader-check-card.good {
+  border-color: #9fdfbe;
+  background: #effbf4;
+}
+
+.leader-total-score.good {
+  color: #087443;
+}
+
+.leader-total-score.watch,
+.leader-check-card.watch {
+  border-color: #bcd3f8;
+  background: #f2f7ff;
+}
+
+.leader-total-score.watch {
+  color: #1d4ed8;
+}
+
+.leader-total-score.bad,
+.leader-check-card.bad,
+.leader-bottom-card.bad {
+  border-color: #f3b9b9;
+  background: #fff5f5;
+}
+
+.leader-total-score.bad {
+  color: #b42318;
+}
+
+.leader-check-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.leader-check-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #d8e3f2;
+  border-radius: 8px;
+  background: #fbfdff;
+}
+
+.leader-check-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.leader-check-head span {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.leader-check-head h3 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.leader-check-head strong {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.leader-check-card p {
+  margin: 0;
+  color: var(--slate);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.leader-check-card details {
+  margin-top: 2px;
+}
+
+.leader-check-card summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.leader-check-detail {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.leader-check-detail h4,
+.leader-bottom-card h3 {
+  margin: 0;
+  font-size: 12px;
+}
+
+.leader-check-detail ul,
+.leader-bottom-card ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--slate);
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.45;
+}
+
+.leader-validation-bottom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.leader-bottom-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfdff;
+}
+
+.leader-validation-mini {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+
+.leader-mini-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.leader-mini-head > div {
+  display: grid;
+  gap: 2px;
+}
+
+.leader-mini-head strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.leader-mini-head span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.leader-validation-mini > p {
+  margin: 0;
+  color: var(--slate);
+  font-size: 13px;
+  font-weight: 720;
+  line-height: 1.5;
+}
+
+.leader-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.leader-mini-check {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #d8e3f2;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.leader-mini-check.good {
+  border-color: #9fdfbe;
+  background: #effbf4;
+}
+
+.leader-mini-check.watch {
+  border-color: #bcd3f8;
+  background: #f2f7ff;
+}
+
+.leader-mini-check.bad {
+  border-color: #f3b9b9;
+  background: #fff5f5;
+}
+
+.leader-mini-check summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.leader-mini-check summary span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.leader-mini-check summary strong {
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.leader-mini-check div {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.leader-mini-check h4,
+.leader-mini-redflags strong {
+  margin: 0;
+  color: #244b83;
+  font-size: 12px;
+}
+
+.leader-mini-check p {
+  margin: 0;
+  color: var(--slate);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.leader-mini-check ul,
+.leader-mini-redflags ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--slate);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.leader-mini-redflags {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #f3b9b9;
+  border-radius: 8px;
+  background: #fff5f5;
+}
+
 .target-evidence-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2182,6 +2491,10 @@ body[data-market="cn"] .ticker-stack em {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
+  .leader-check-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .analysis-controls > .control-field,
   .analysis-controls > .checkbox-field {
     grid-column: span 3;
@@ -2221,22 +2534,24 @@ body[data-market="cn"] .ticker-stack em {
 
   .summary-grid,
   .analysis-controls,
-	  .criteria-grid,
-	  .ai-evidence-grid,
-	  .ai-analysis-grid,
-	  .research-controls,
-	  .research-framework-grid,
-	  .research-source-grid,
-	  .research-plan-grid,
-	  .research-card-grid,
-	  .target-criteria-grid,
-	  .target-evidence-grid,
-	  .financial-company-meta,
-	  .financial-profile-content,
-	  .financial-charts,
-	  .calendar-layout {
-	    grid-template-columns: 1fr;
-	  }
+  .leader-check-grid,
+  .leader-validation-bottom,
+  .criteria-grid,
+  .ai-evidence-grid,
+  .ai-analysis-grid,
+  .research-controls,
+  .research-framework-grid,
+  .research-source-grid,
+  .research-plan-grid,
+  .research-card-grid,
+  .target-criteria-grid,
+  .target-evidence-grid,
+  .financial-company-meta,
+  .financial-profile-content,
+  .financial-charts,
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
 
   .financial-company-heading {
     align-items: flex-start;

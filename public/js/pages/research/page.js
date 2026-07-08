@@ -38,6 +38,16 @@ const TARGET_CRITERIA = [
   ["supplyDemand", "供不应求"]
 ];
 
+const LEADER_CRITERIA = [
+  ["earningsAcceleration", "业绩高增速"],
+  ["newProductMarket", "新产品/新市场"],
+  ["marketCeiling", "赛道天花板"],
+  ["supplyDemandBottleneck", "供需瓶颈"],
+  ["calculatorValidation", "计算器测算"],
+  ["managementValidation", "管理层验证"],
+  ["institutionalValidation", "机构/筹码"]
+];
+
 function researchScoreClass(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "muted";
@@ -86,6 +96,56 @@ function renderTargetCriterionEvidence(item = {}) {
   </div>`;
 }
 
+function leaderStatusClass(item = {}) {
+  const status = item.status || "";
+  if (/不通过|红线|高风险/.test(status)) return "bad";
+  if (/缺证据|待验证/.test(status)) return "muted";
+  if (/部分|中性/.test(status)) return "watch";
+  return researchScoreClass(item.score);
+}
+
+function renderLeaderValidation(validation = null) {
+  if (!validation || !Array.isArray(validation.checks)) return "";
+  const checksByKey = Object.fromEntries(validation.checks.map((item) => [item.key, item]));
+  return `<div class="leader-validation-mini">
+    <div class="leader-mini-head">
+      <div>
+        <strong>龙头潜力七项验证</strong>
+        <span>${escapeHtml(validation.level || "待验证")} · ${researchScore(validation.score)}分</span>
+      </div>
+    </div>
+    <p>${escapeHtml(validation.summary || "")}</p>
+    <div class="leader-mini-grid">
+      ${LEADER_CRITERIA.map(([key, label]) => {
+        const item = checksByKey[key] || validation.checks.find((entry) => entry.label === label) || {};
+        return `<details class="leader-mini-check ${leaderStatusClass(item)}">
+          <summary>
+            <span>${escapeHtml(item.label || label)}</span>
+            <strong>${researchScore(item.score)}</strong>
+          </summary>
+          <div>
+            ${item.summary ? `<p>${escapeHtml(item.summary)}</p>` : ""}
+            <h4>证据</h4>
+            ${researchList(item.evidence)}
+            <h4>缺口</h4>
+            ${researchList(item.missingEvidence)}
+            ${
+              Array.isArray(item.risks) && item.risks.length
+                ? `<h4>风险</h4>${researchList(item.risks)}`
+                : ""
+            }
+          </div>
+        </details>`;
+      }).join("")}
+    </div>
+    ${
+      Array.isArray(validation.redFlags) && validation.redFlags.length
+        ? `<div class="leader-mini-redflags"><strong>排雷红线</strong>${researchList(validation.redFlags)}</div>`
+        : ""
+    }
+  </div>`;
+}
+
 function researchSourceImpactText(source = {}) {
   const parts = [];
   if (source.sourceKind) parts.push(source.sourceKind);
@@ -124,6 +184,12 @@ function renderResearchSources(sources = []) {
 }
 
 function renderResearchIndustry(item) {
+  const extraRows = [
+    ["渗透率/阶段", item.penetrationView],
+    ["拐点信号", Array.isArray(item.inflectionSignals) ? item.inflectionSignals.join(" / ") : ""],
+    ["瓶颈环节", Array.isArray(item.bottleneckSegments) ? item.bottleneckSegments.join(" / ") : ""],
+    ["排除红线", Array.isArray(item.exclusionRedFlags) ? item.exclusionRedFlags.join(" / ") : ""]
+  ].filter(([, value]) => value);
   return `<article class="research-card">
     <div class="research-card-header">
       <div>
@@ -136,6 +202,13 @@ function renderResearchIndustry(item) {
       <span>${escapeHtml(item.confidence || "待验证")}</span>
       ${(item.relatedTargets || []).slice(0, 5).map((target) => `<span>${escapeHtml(target)}</span>`).join("")}
     </div>
+    ${
+      extraRows.length
+        ? `<div class="target-view-list">${extraRows
+            .map(([label, value]) => `<p><strong>${escapeHtml(label)}</strong>${escapeHtml(value)}</p>`)
+            .join("")}</div>`
+        : ""
+    }
     <div class="research-card-body">
       <h4>证据</h4>
       ${researchList(item.evidence)}
@@ -163,6 +236,7 @@ function renderResearchTarget(item) {
     <p class="research-logic">${escapeHtml(item.logic || "")}</p>
     ${renderTargetCriteria(item)}
     ${renderTargetViews(item)}
+    ${renderLeaderValidation(item.leaderValidation)}
     <div class="research-card-body">
       ${renderTargetCriterionEvidence(item)}
       ${
@@ -430,7 +504,7 @@ function renderResearchResult(payload) {
       <h2>推荐候选标的</h2>
       <span>${(analysis.targets || []).length} 个</span>
     </div>
-    <p class="research-section-note">按行业景气、业绩涨幅、增长持续性、估值低估、供不应求五项综合筛选；仅作研究候选，不构成买卖建议。</p>
+    <p class="research-section-note">按五项评分做快速筛选，并按业绩、新品/新市场、天花板、供需瓶颈、计算器测算、管理层、机构/筹码七项验证；仅作研究候选，不构成买卖建议。</p>
     <div class="research-card-grid">
       ${(analysis.targets || []).map(renderResearchTarget).join("") || '<div class="empty-cell">暂无明确标的。</div>'}
     </div>
