@@ -1,0 +1,95 @@
+README.md
+  s_ed3640cfbe5bc9::t_829a772b35ccfa 31,46-51,104
+config/ai.example.json
+  s_ed3640cfbe5bc9::t_7eaf5de795b82a 6-11
+public/app.js
+  s_ed3640cfbe5bc9::t_4e6ec0bb4ce1dd 5,13
+public/ashare-calendar.html
+  s_0cddc4b8357446::t_aa728fc28ca716 21
+public/ashare.html
+  s_0cddc4b8357446::t_e473897537ecc8 21
+public/calendar.html
+  s_0cddc4b8357446::t_48ac9b4c2f3a87 21
+public/financials.html
+  s_0cddc4b8357446::t_3c90cbd60420a9 7,9,22,43-44
+public/index.html
+  s_0cddc4b8357446::t_bc407ab4e57cd4 21
+public/js/core/state.js
+  s_ed3640cfbe5bc9::t_af681e76a4c40c 22-23
+public/js/pages/financials/page.js
+  s_ed3640cfbe5bc9::t_35245fec0f9ccf 8-9,31-32
+public/js/pages/financials/profile.js
+  s_ed3640cfbe5bc9::t_b5b3c577a7c64d 1-235
+public/js/pages/research/page.js
+  s_0cddc4b8357446::t_3db94778382f67 33-88,159-162,164-165,167-172,189-348,356,362,372,387,398,403,413-415,430,433,452,457-460,464-582,589-590,595-596,603,608-611,615-631,639-653
+public/js/pages/researchHistory/page.js
+  s_0cddc4b8357446::t_e2b2678ae26de7 1-127
+public/research-history.html
+  s_0cddc4b8357446::t_56558d5ce99030 1-44
+public/research.html
+  s_0cddc4b8357446::t_acbf03d921b4f7 6-8,21-22,29-30,33,35,51-52,61,63-64,68,74-77,81-82
+public/styles.css
+  s_ed3640cfbe5bc9::t_b6e3840469f1c5 290-294,1062-1066,1312-1407,1691-1785,1795-1908,1981-1988,2058-2144,2191-2197,2230,2232-2235,2241-2249,2283
+src/clients/web.js
+  s_ed3640cfbe5bc9::t_ccd4a02edd8f0f 89-113,125-165,175-179,200-202
+src/config/serviceSettings.js
+  s_ed3640cfbe5bc9::t_3acb9af2d57db1 20-21,52
+src/features/analysis/cache.js
+  s_ed3640cfbe5bc9::t_24eebe351e5a16 14,18,22,44
+src/features/analysis/codexCli.js
+  s_ed3640cfbe5bc9::t_0230138019aca0 80-81
+src/features/analysis/context.js
+  s_ed3640cfbe5bc9::t_598e9bb190cdd9 39-55,91-96,107,110-112,194-196
+src/features/analysis/evidence.js
+  s_ed3640cfbe5bc9::t_725402af36b321 6-30,37-39,45-51,58-77,81-82
+src/features/analysis/externalContext.js
+  s_ed3640cfbe5bc9::t_42d8e2b16c9480 34-35,187-194,205-216,219,223,227,232-233,236,315
+src/features/analysis/externalWeb.js
+  s_ed3640cfbe5bc9::t_2361d307a6f829 1,4-7,30-110,170-171,175-186,188-191,193-196,204,206-209,215,221-222,234-298,302-309,312-314,320,323,336-396,398-401,414-416
+src/features/analysis/providers.js
+  s_0cddc4b8357446::t_adb77b28976648 8-12,39,41-93,135-137,141-144,165,188,193,252,254,256-257,262-266,286,309,314,326,363-588,606-612
+src/features/companyProfiles/service.js
+  s_ed3640cfbe5bc9::t_3b6177fd23e641 22-30,44-46,49,72-74,77,177-179,188-190,192,194-195,198
+src/features/research/discovery.js
+  s_0cddc4b8357446::t_a93dd6f6b2f09e 4-5,8,17-34,37,39-45,49-62,68-76,78-81,101,115-144,147-148,150-152
+src/features/research/index.js
+  s_ed3640cfbe5bc9::t_f47550b77fbf81 2-9,12-18
+src/features/research/jobs.js
+  s_0cddc4b8357446::t_a6cf2efbbd6b9f 1-1079
+src/features/research/service.js
+  s_0cddc4b8357446::t_b2e2ab53d7dfef 20-21,42-43,49,86-88,119-120,124,148-149,154
+src/features/research/sourceExtraction.js
+  s_0cddc4b8357446::t_0cfdcb8e187f4c 15,24,27-33,35,204-220
+src/features/research/sources.js
+  s_0cddc4b8357446::t_8665ff8c5839b4 19-20,22,38-61,102-120,127,129-135,151-238,252-253,262,265-266,268,270,272-280,282-283,285-286,306-307
+src/http/routes.js
+  s_ed3640cfbe5bc9::t_23635b5aa8dbdf 7-15,35,125-168
+src/http/static.js
+  s_ed3640cfbe5bc9::t_12dec50afda3c7 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "cb4d2625674313160e60ed5c0af40347c07b2250",
+  "prompts": {},
+  "sessions": {
+    "s_0cddc4b8357446": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4275-a87f-7f71-8c57-e54e74faf3f2",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_ed3640cfbe5bc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ed19d-596c-7d42-b652-bbaadd6aaa87",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
