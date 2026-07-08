@@ -5,7 +5,8 @@ import { state } from "../../core/state.js";
 import { renderFinancialAiPanel } from "./aiPanel.js";
 import { disposeFinancialCharts, renderFinancialCharts } from "./charts.js";
 import { financialDisplayPoints, financialPageParams } from "./helpers.js";
-import { renderFinancialCards, renderFinancialMethod, renderFinancialTable } from "./summary.js";
+import { ensureFinancialCompanyProfile, renderFinancialCompanyProfile } from "./profile.js";
+import { renderFinancialCards, renderFinancialTable } from "./summary.js";
 
 function renderFinancialAi(payload) {
   renderFinancialAiPanel(payload, { onRerun: loadFinancialAiAnalysis });
@@ -27,8 +28,9 @@ function renderFinancials(payload) {
   $("#financial-subtitle").textContent = `${payload.market === "cn" ? "A股" : "美股"} | ${payload.source} | 更新 ${formatDateTime(
     payload.generatedAt
   )}`;
+  renderFinancialCompanyProfile(payload);
+  void ensureFinancialCompanyProfile(payload);
   renderFinancialCards(payload);
-  renderFinancialMethod(payload);
   if (!points.length) {
     disposeFinancialCharts();
     $("#financial-charts").innerHTML = '<div class="empty-cell">暂无历史财务数据。</div>';

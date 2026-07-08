@@ -19,5 +19,6 @@ export const state = {
   rankingRequestId: 0,
   rankingEventSource: null,
   rankingProgressLog: [],
-  researchAnalysis: null
+  researchAnalysis: null,
+  researchJob: null
 };

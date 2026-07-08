@@ -12,6 +12,7 @@ const { finiteOrNull } = require("../../core/number");
 
 const RESEARCH_AUTHORITY_DOMAINS = [
   ["pdf.dfcfw.com", 28, "东方财富研报 PDF"],
+  ["emweb.securities.eastmoney.com", 26, "东方财富个股/行业数据"],
   ["data.eastmoney.com", 24, "东方财富数据"],
   ["eastmoney.com", 22, "东方财富"],
   ["cls.cn", 22, "财联社"],
@@ -20,9 +21,18 @@ const RESEARCH_AUTHORITY_DOMAINS = [
   ["cs.com.cn", 21, "中国证券报"],
   ["sse.com.cn", 25, "上交所"],
   ["szse.cn", 25, "深交所"],
+  ["cninfo.com.cn", 25, "巨潮资讯"],
   ["sec.gov", 25, "SEC"],
   ["hkexnews.hk", 24, "港交所"],
+  ["gov.cn", 25, "中国政府网"],
+  ["miit.gov.cn", 25, "工信部"],
+  ["ndrc.gov.cn", 25, "发改委"],
+  ["pbc.gov.cn", 24, "中国人民银行"],
+  ["stats.gov.cn", 24, "国家统计局"],
+  ["mof.gov.cn", 24, "财政部"],
+  ["csrc.gov.cn", 24, "证监会"],
   ["finance.sina.com.cn", 16, "新浪财经"],
+  ["xueqiu.com", 15, "雪球"],
   ["10jqka.com.cn", 16, "同花顺"],
   ["iwencai.com", 16, "同花顺问财"],
   ["yicai.com", 18, "第一财经"]
@@ -191,7 +201,23 @@ function researchSearchImpact(result = {}, query = "", index = 0, focusKeywords 
   }
   if (/(研报|研究报告|行业研究|行业周报|策略|深度|专题|券商|证券|投行|纪要|白皮书|industry\s+report|research\s+report)/i.test(body)) {
     score += 14;
-    reasons.push("研报/专业研究特征");
+    reasons.push("券商/专业研究特征");
+  }
+  if (/(公告|财报|年报|半年报|季报|业绩预告|业绩快报|投资者关系|调研|交流|IR|10-K|10-Q|8-K|annual\s+report|earnings)/i.test(body)) {
+    score += 13;
+    reasons.push("公司公告/财报/IR");
+  }
+  if (/(PE|PB|PS|PEG|EV\/EBITDA|估值|市盈率|市净率|市销率|历史分位|同业比较|市值|净利润|现金流收益率|valuation)/i.test(body)) {
+    score += 12;
+    reasons.push("估值/个股数据");
+  }
+  if (/(行业数据|价格指数|库存|产能|产能利用率|出货|销量|订单|合同负债|招标|中标|price\s+index|inventory|capacity|shipment|backlog)/i.test(body)) {
+    score += 12;
+    reasons.push("行业/供需数据");
+  }
+  if (/(政策|通知|意见|规划|项目|补贴|工信部|发改委|财政部|统计局|央行|政府工作报告|招投标|policy|subsidy|tender)/i.test(body)) {
+    score += 11;
+    reasons.push("政策/项目线索");
   }
   if (researchIsPdfUrl(url) || /\bPDF\b/i.test(body)) {
     score += 8;

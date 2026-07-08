@@ -5,7 +5,11 @@ const { readAiConfig } = require("../../config/ai");
 const { ROOT, CACHE_DIR } = require("../../config/runtime");
 const { hashKey, ensureCacheDir } = require("../../core/cache");
 const { financialAnalysisResponseSchema } = require("./context");
-const { researchAnalysisResponseSchema } = require("../research/sources");
+const {
+  researchAnalysisResponseSchema,
+  researchPlanResponseSchema,
+  researchVerificationResponseSchema
+} = require("../research/sources");
 const {
   extractOpenAiText,
   parseAnalysisJson
@@ -32,8 +36,61 @@ const ANALYSIS_PROVIDER = String(
 ).toLowerCase();
 const CODEX_COMMAND = process.env.CODEX_COMMAND || CODEX_SETTINGS.command || "codex";
 const CODEX_MODEL = process.env.CODEX_MODEL || CODEX_SETTINGS.model || "";
-const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 180000);
+const CODEX_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || CODEX_SETTINGS.timeoutMs || 3600000);
 const CODEX_SANDBOX = process.env.CODEX_SANDBOX || CODEX_SETTINGS.sandbox || "read-only";
+const CODEX_REASONING_EFFORT = process.env.CODEX_REASONING_EFFORT || CODEX_SETTINGS.reasoningEffort || "xhigh";
+const CODEX_SERVICE_TIER = process.env.CODEX_SERVICE_TIER || CODEX_SETTINGS.serviceTier || "";
+const CODEX_FAST_MODE =
+  process.env.CODEX_FAST_MODE == null
+    ? CODEX_SETTINGS.fastMode
+    : !["0", "false", "no", "off"].includes(String(process.env.CODEX_FAST_MODE).toLowerCase());
+const CODEX_CONFIG_OVERRIDES = normalizeCodexConfigOverrides(
+  process.env.CODEX_CONFIG_OVERRIDES || CODEX_SETTINGS.configOverrides || {}
+);
+
+function codexTomlValue(value) {
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value == null) return '""';
+  return JSON.stringify(value);
+}
+
+function normalizeCodexConfigOverrides(value) {
+  if (!value) return [];
+  if (Array.isArray(value)) return value.map((item) => String(item || "").trim()).filter(Boolean);
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .filter(([key, overrideValue]) => key && overrideValue !== undefined && overrideValue !== null && overrideValue !== "")
+      .map(([key, overrideValue]) => `${key}=${codexTomlValue(overrideValue)}`);
+  }
+  const text = String(value || "").trim();
+  if (!text) return [];
+  try {
+    return normalizeCodexConfigOverrides(JSON.parse(text));
+  } catch {
+    return text
+      .split(/\s*(?:;;|\n)\s*/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+}
+
+function pushCodexConfigArg(args, key, value) {
+  if (value === undefined || value === null || value === "") return;
+  args.push("-c", `${key}=${codexTomlValue(value)}`);
+}
+
+function appendCodexConfigArgs(args) {
+  pushCodexConfigArg(args, "model_reasoning_effort", CODEX_REASONING_EFFORT);
+  pushCodexConfigArg(args, "service_tier", CODEX_SERVICE_TIER);
+  if (CODEX_FAST_MODE !== undefined && CODEX_FAST_MODE !== null && CODEX_FAST_MODE !== "") {
+    pushCodexConfigArg(args, "features.fast_mode", Boolean(CODEX_FAST_MODE));
+  }
+  for (const override of CODEX_CONFIG_OVERRIDES) {
+    args.push("-c", override);
+  }
+  return args;
+}
 
 function resolveCodexCommand(command = CODEX_COMMAND) {
   return resolveCodexCommandBase(command);
@@ -75,15 +132,16 @@ async function callCodexFinancialAnalysis(context) {
   await fs.writeFile(schemaFile, JSON.stringify(financialAnalysisResponseSchema(), null, 2));
   const prompt = [
     "你是严谨的财务报表分析助手。",
-    "这是只读分析任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议或目标价。",
-    "只能基于下面 JSON 中的结构化财务数据、evidencePackage、period、raw/display 数值和 accuracyNotes 做分析。",
+    "这是只读分析任务：不要修改文件，不要给买卖建议或目标价。",
+    "主要基于下面 JSON 中的结构化财务数据、evidencePackage、externalContext、period、raw/display 数值和 accuracyNotes 做分析。",
+    "优先使用 JSON 中的 evidencePackage 和 externalContext.webSupplement；如果产品壁垒/竞争格局/宏观政策/行业景气仍缺关键外部资料，可以在只读环境中用公开网页做少量联网检索补充，必须在 dataQuality 写明补充来源、日期和证据强弱。",
     "必须结合 evidencePackage.documents 的财报/公告正文摘录，包括 textSample、excerpts、riskExcerpts；不要只看结构化财务表。",
     "必须主动挖掘隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。",
     "必须额外分析：产品或服务是否有垄断性/寡头格局/替代风险，是否有定价权，业绩持续性，当前经济与货币政策约束，行业景气天花板，以及业绩增速确定性。",
-    "产品壁垒和定价权需要结合 company.profile、evidencePackage.documents/excerpts、毛利/经营利润/现金流、应收/存货/合同负债等证据；证据不足必须写无法判断。",
-    "当前经济、货币政策、行业天花板只允许引用 externalContext 中提供的信息；没有提供就写缺少实时外部上下文，不能凭空判断。",
-    "externalContext 可能包含服务端预先联网抓取的 FRED 指标和 DuckDuckGo Lite 搜索摘要；引用时必须说明来源和日期，搜索摘要只能作为线索，不能当作已验证事实。",
-    "如果 externalContext.macroPolicy 或 industryView 的 status 为 partial，必须明确这是默认框架或待验证变量，不能当作实时宏观/行业结论。",
+    "产品壁垒和定价权需要结合 company.profile、evidencePackage.documents/excerpts、externalContext.companyOverride、毛利/经营利润/现金流、应收/存货/合同负债等证据；结构化资料缺失时，必须先检查 externalContext.companyOverride.documents/webResults 和 externalContext.webSupplement.companyOverride。",
+    "当前经济、货币政策、行业天花板只允许引用 externalContext 中提供的信息；若 externalContext 包含 documents 网页/PDF正文摘要，可作为外部证据使用；若只有 webResults 搜索摘要，只能作为待验证线索。",
+    "externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；引用时必须说明来源和日期，正文证据强于搜索摘要。",
+    "如果 externalContext.macroPolicy、industryView 或 companyOverride 的 status 为 partial，但包含 documents/webResults，必须先基于证据等级给出谨慎判断；完全没有资料时才写无法判断。",
     "缺失值为 null 时必须说明无法判断，不能补全或猜测。",
     "请用中文输出，并严格返回符合 output schema 的 JSON。",
     "",
@@ -104,6 +162,7 @@ async function callCodexFinancialAnalysis(context) {
     "never"
   ];
   if (CODEX_MODEL) args.push("--model", CODEX_MODEL);
+  appendCodexConfigArgs(args);
   args.push("-");
   const resolvedCommand = resolveCodexCommand(CODEX_COMMAND);
   const result = await spawnWithInput(resolvedCommand, args, prompt, {
@@ -126,12 +185,12 @@ async function callFinancialAnalysisModel(context) {
       {
         role: "system",
         content:
-          "你是严谨的财务报表分析助手。必须用中文输出，只能分析用户提供的结构化财务数据、财报/公告正文摘录和外部上下文。不得给出买入、卖出、目标价或保证性结论。"
+          "你是严谨的财务报表分析助手。必须用中文输出，只能分析用户提供的结构化财务数据、财报/公告正文摘录、服务端联网补充资料和外部上下文。不得给出买入、卖出、目标价或保证性结论。"
       },
       {
         role: "user",
         content:
-          "请基于下面 JSON 分析公司的季度财务表现、产品壁垒、定价权、持续性、宏观货币政策影响、行业景气天花板和业绩增速确定性。必须结合 evidencePackage.documents 中的财报/公告正文摘录，特别是 riskExcerpts，主动寻找隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。所有财务结论都必须引用具体报告期和具体数值；商业质量和宏观行业结论必须引用 company.profile、evidencePackage 或 externalContext。externalContext 可能包含服务端预先联网抓取的 FRED 指标和 DuckDuckGo Lite 搜索摘要；引用时必须说明来源和日期，搜索摘要只能作为线索，不能当作已验证事实。缺失值、资料缺失或缺少上下文必须说明无法判断，并指出还需要哪类资料。请返回符合 schema 的 JSON。\n\n" +
+          "请基于下面 JSON 分析公司的季度财务表现、产品壁垒、定价权、持续性、宏观货币政策影响、行业景气天花板和业绩增速确定性。必须结合 evidencePackage.documents 中的财报/公告正文摘录，特别是 riskExcerpts，主动寻找隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。所有财务结论都必须引用具体报告期和具体数值；商业质量和宏观行业结论必须引用 company.profile、evidencePackage 或 externalContext。externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；documents 正文可作为外部证据，webResults 只能作为待验证线索，引用时必须说明来源和日期。结构化资料缺少市场份额、竞争对手、客户认证、专利、宏观或行业数据时，必须先检查 externalContext.webSupplement、externalContext.companyOverride、macroPolicy.documents 和 industryView.documents；完全没有资料时才说明无法判断，并指出还需要哪类资料。请返回符合 schema 的 JSON。\n\n" +
           JSON.stringify(context)
       }
     ],
@@ -190,14 +249,21 @@ async function callCodexResearchAnalysis(context) {
     "你是严谨的买方行业研究整理助手。",
     "这是只读分析任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议、目标价或保证性结论。",
     "只能基于下面 JSON 中的 sources、searches、textSample 和 sourceRules 分析；不得补充资料外事实。",
-    "目标：汇总各类专业资料，找出当前景气度较高的行业、可能受益标的、证据链、反证和需要继续验证的数据。",
+    "目标：汇总各类多源资料，找出当前景气度较高的行业、可能受益标的、证据链、反证和需要继续验证的数据。",
     "必须区分：已被多源证实的结论、只有单一来源的线索、仅来自搜索摘要的待验证线索。",
+    "source.freshnessStatus=background 或只含 2024/2023 的资料只能作为历史背景；当前景气、估值低估、供不应求和推荐候选必须有 2026 或 timeWindow 内的资料支撑。",
     "如果 context.autoDiscover 为 true，说明资料由系统自动搜索发现；sources.impactScore 是影响力代理分，不是真实阅读量，不能当成事实引用。",
-    "分析必须显式参考 context.investigationFramework：1）生活/产品入口：新业态、新产品、新应用场景、持续拓市场；2）专业资料入口：财报、调研、交流、投研中出现的景气上行/拐点/爆满；3）新闻/政策入口：政策扶持、产业建设、公司蓬勃发展。",
+    "分析必须显式参考 context.investigationFramework：1）生活/产品入口：新业态、新产品、新应用场景、持续拓市场；2）专业数据入口：财报、调研、交流、投研、券商个股/行业数据、行业数据库、交易所公告中出现的景气上行/拐点/爆满；3）新闻/政策入口：政策扶持、产业建设、公司蓬勃发展。",
+    "不要把资料缺口写成“缺少研报”本身；如果没有研报，应先看是否已有公告、财报、IR、券商数据页、行业数据、政府政策或新闻可替代验证。只有这些来源也不足时，才写为证据缺口。",
     "优先寻找“持续高成长 + 持续新品/新应用 + 市场拓展 + 供不应求/卖方市场 + 政策或产业趋势共振”的行业和公司；如果只命中单一线索，必须降低置信度。",
     "行业景气证据优先关注：需求旺盛、产品供不应求、价格上行、订单/合同负债增长、库存去化、产能利用率、资本开支、政策/周期驱动、公司业绩验证。",
     "marketView 和 crossSignals 中要覆盖三条调研入口的交叉信号；watchItems 中要列出后续应跟踪的新品、应用场景、订单/价格/库存/产能、政策和公告验证项。",
     "标的必须有来源证据，不能凭概念联想添加公司。对每个标的写明行业、逻辑、证据、风险。",
+    "targets 是“推荐候选标的”而非买卖建议；必须按五项打分并给证据：行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场。",
+    "估值低估必须有 PE/PB/PS/EV/EBITDA/PEG、历史分位、同业比较、现金流收益率、利润与市值匹配等证据；没有就把 valuation 降低并写入 missingEvidence。",
+    "供不应求必须有供给偏紧、产能满载、交付周期、排产饱满、库存紧张、涨价、配额供应或订单超过产能等证据；仅有需求增加不能等同供不应求，只能写成需求改善线索并降低 supplyDemand 分。",
+    "增长持续性必须看订单/合同负债/产能/新品/价格/客户扩展/管理层指引/行业周期；只有单期业绩暴增不能给高确定性。",
+    "如果发现估值、政策原文、生活/产品入口、公司级财报/IR覆盖、供需硬证据或近期性不足，要在 evidenceGaps 和对应 target.missingEvidence 写出可补查的具体缺口。",
     "请用中文输出，并严格返回符合 output schema 的 JSON。",
     "",
     JSON.stringify(context)
@@ -217,6 +283,7 @@ async function callCodexResearchAnalysis(context) {
     "never"
   ];
   if (CODEX_MODEL) args.push("--model", CODEX_MODEL);
+  appendCodexConfigArgs(args);
   args.push("-");
   const resolvedCommand = resolveCodexCommand(CODEX_COMMAND);
   const result = await spawnWithInput(resolvedCommand, args, prompt, {
@@ -239,12 +306,12 @@ async function callResearchAnalysisModel(context) {
       {
         role: "system",
         content:
-          "你是严谨的买方行业研究整理助手。必须用中文输出，只能基于用户提供或系统自动发现的专业资料、网页正文和搜索摘要做归纳，不得给买卖建议或目标价。sources.impactScore 只是影响力代理分，不是真实阅读量。分析必须参考三条调研入口：生活/产品的新业态新品新应用，专业资料中的财报调研交流投研景气信号，新闻/政策中的扶持和产业建设。"
+          "你是严谨的买方行业研究整理助手。必须用中文输出，只能基于用户提供或系统自动发现的多源资料、网页正文和搜索摘要做归纳，不得给买卖建议或目标价。sources.impactScore 只是影响力代理分，不是真实阅读量。source.freshnessStatus=background 或只含 2024/2023 的资料只能作为历史背景。分析必须参考三条调研入口：生活/产品的新业态新品新应用，专业数据中的财报调研交流投研、券商个股/行业数据、行业数据库和交易所公告景气信号，新闻/政策中的扶持和产业建设。推荐候选标的必须逐项验证行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场。"
       },
       {
         role: "user",
         content:
-          "请汇总下面 JSON 中的研报/公告/行业资料，找出当前景气行业和相关标的。必须按 context.investigationFramework 做交叉审视：生活/产品入口看新业态、新品、新应用和市场拓展；专业资料入口看财报、调研、交流、投研中的景气上行、拐点和爆满；新闻/政策入口看政策扶持、产业建设和公司发展。优先寻找持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且供不应求/卖方市场的公司。必须标明证据来源和置信度，区分正文证据与搜索摘要线索；资料不足时写待验证，不得编造事实或公司。若为自动发现资料，请说明真实阅读量不可得，影响力分仅用于来源排序。请返回符合 schema 的 JSON。\n\n" +
+          "请汇总下面 JSON 中的公告、财报、券商数据、行业数据、政策新闻、研报等多源资料，找出当前景气行业和推荐候选标的。必须按 context.investigationFramework 做交叉审视：生活/产品入口看新业态、新品、新应用和市场拓展；专业数据入口看财报、调研、交流、投研、券商个股/行业数据、行业数据库和交易所公告中的景气上行、拐点和爆满；新闻/政策入口看政策扶持、产业建设和公司发展。优先寻找持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且供不应求/卖方市场的公司。targets 必须按行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场五项给 0-100 分和证据；估值没有证据就降分并写缺口；只有需求增加不能等同供不应求。不得把“没有研报”本身作为缺口，只有公告、数据、政策、新闻等替代来源也无法验证时才写证据不足。必须标明证据来源和置信度，区分正文证据与搜索摘要线索；资料不足时写待验证，不得编造事实或公司。若为自动发现资料，请说明真实阅读量不可得，影响力分仅用于来源排序。请返回符合 schema 的 JSON。\n\n" +
           JSON.stringify(context)
       }
     ],
@@ -256,7 +323,7 @@ async function callResearchAnalysisModel(context) {
         schema: researchAnalysisResponseSchema()
       }
     },
-    max_output_tokens: 2200
+    max_output_tokens: 3200
   };
   const response = await fetchOpenAiResponse(body);
   const text = extractOpenAiText(response);
@@ -293,6 +360,232 @@ async function callConfiguredResearchAnalysisProvider(context) {
   };
 }
 
+async function callCodexResearchPlan(context) {
+  await ensureCacheDir();
+  const inputHash = hashKey(JSON.stringify(context));
+  const schemaFile = path.join(CACHE_DIR, "research-plan.schema.json");
+  const outputFile = path.join(CACHE_DIR, `codex-research-plan-${inputHash}-${Date.now()}.json`);
+  await fs.writeFile(schemaFile, JSON.stringify(researchPlanResponseSchema(), null, 2));
+  const prompt = [
+    "你是买方行业研究任务规划员。",
+    "这是只读规划任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议或目标价。",
+    "目标是为调研雷达生成一个可执行的多源调研计划，后续服务端会按你给出的 queries 搜索、抓取和汇总资料。",
+    "如果 context.marketPulse 存在，说明服务端已经联网抓取了近期市场脉冲线索；你必须先从这些线索中提炼候选热点，再生成 searchTopics，不要使用固定行业名单或自身记忆替代近期线索。",
+    "如果用户没有输入主题且 marketPulse 为空，才制定宽口径自动发现方案。",
+    "计划必须覆盖三条调研入口：生活/产品的新业态新品新应用，专业数据中的财报调研交流投研、券商个股/行业数据、行业数据库和交易所公告景气信号，新闻/政策中的扶持和产业建设。",
+    "请把用户输入的研究主题、链接和正文情况纳入计划；如果用户没有输入主题，就规划一个近期高影响力资料的自动发现方案。",
+    "每个 searchTopics.queries 都要是可以直接投给搜索引擎的中文查询语句，优先包含年份、资料类型、行业词和验证方向。",
+    "计划必须为推荐候选标的准备证据：行业景气、业绩高增、增长持续性、估值低估、供不应求/卖方市场；至少安排估值比较和供需/价格/订单/产能类查询。",
+    "计划必须显式安排四类补证入口：1）政策原文/主管部门/项目清单；2）生活/产品入口的新产品、新应用、客户和销量/出货；3）候选公司的财报、业绩预告、IR、调研纪要、交易所公告、订单和现金流；4）估值低估的 PE/PB/PS/PEG、历史分位、同业比较、市值利润匹配，来源可以是券商数据页、东方财富/同花顺/雪球、公告或行业数据库。",
+    "validationChecklist 要明确后续如何确认：多源交叉、正文优先、搜索摘要降级、风险/反证、是否有供需/价格/订单/政策证据。",
+    "请用中文输出，并严格返回符合 output schema 的 JSON。",
+    "",
+    JSON.stringify(context)
+  ].join("\n");
+  const args = [
+    "exec",
+    "--cd",
+    ROOT,
+    "--sandbox",
+    CODEX_SANDBOX,
+    "--ephemeral",
+    "--output-schema",
+    schemaFile,
+    "--output-last-message",
+    outputFile,
+    "--color",
+    "never"
+  ];
+  if (CODEX_MODEL) args.push("--model", CODEX_MODEL);
+  appendCodexConfigArgs(args);
+  args.push("-");
+  const resolvedCommand = resolveCodexCommand(CODEX_COMMAND);
+  const result = await spawnWithInput(resolvedCommand, args, prompt, {
+    timeoutMs: CODEX_TIMEOUT_MS,
+    enoentHint: codexCommandSetupHint(CODEX_COMMAND)
+  });
+  let output = "";
+  try {
+    output = await fs.readFile(outputFile, "utf8");
+  } catch {
+    output = result.stdout;
+  }
+  return parseAnalysisJson(output);
+}
+
+async function callResearchPlanModel(context) {
+  const body = {
+    model: OPENAI_MODEL,
+    input: [
+      {
+        role: "system",
+        content:
+          "你是买方行业研究任务规划员。必须用中文输出，只制定调研计划，不得给买卖建议或目标价。"
+      },
+      {
+        role: "user",
+        content:
+          "请基于下面 JSON 生成调研雷达的多源调研计划。如果 marketPulse 存在，必须先从近期市场脉冲线索中提炼候选热点，再生成 searchTopics，不能使用固定行业名单或自身记忆替代近期线索。计划要覆盖三条入口：生活/产品的新业态新品新应用，专业数据中的财报调研交流投研、券商个股/行业数据、行业数据库和交易所公告景气信号，新闻/政策中的扶持和产业建设。计划还要服务后续推荐候选标的筛选：行业景气、业绩高增、增长持续性、估值低估、供不应求/卖方市场。必须安排政策原文、产品/客户/销量、公司财报/IR/订单/现金流、估值分位/同业比较四类补证查询；如果没有研报，要主动使用公告、数据页、政策和新闻等替代来源。searchTopics.queries 要能直接用于搜索引擎；validationChecklist 要说明如何验证证据和反证。请返回符合 schema 的 JSON。\n\n" +
+          JSON.stringify(context)
+      }
+    ],
+    text: {
+      format: {
+        type: "json_schema",
+        name: "research_radar_plan",
+        strict: true,
+        schema: researchPlanResponseSchema()
+      }
+    },
+    max_output_tokens: 1600
+  };
+  const response = await fetchOpenAiResponse(body);
+  const text = extractOpenAiText(response);
+  if (!text) throw new Error("OpenAI 返回为空");
+  return JSON.parse(text);
+}
+
+async function callConfiguredResearchPlanProvider(context) {
+  if (ANALYSIS_PROVIDER === "codex") {
+    return {
+      provider: "codex",
+      model: CODEX_MODEL || "codex default",
+      plan: await callCodexResearchPlan(context)
+    };
+  }
+  if (ANALYSIS_PROVIDER === "openai") {
+    if (!OPENAI_API_KEY) {
+      return {
+        disabled: true,
+        message: "未配置 OpenAI API Key。可在 config/ai.local.json 的 openai.apiKey 中填写，或启动服务时设置 OPENAI_API_KEY。",
+        setup: "也可以把 analysisProvider 改成 codex，使用本地 Codex CLI 分析。"
+      };
+    }
+    return {
+      provider: "openai",
+      model: OPENAI_MODEL,
+      plan: await callResearchPlanModel(context)
+    };
+  }
+  return {
+    disabled: true,
+    message: `未知 AI 分析 provider：${ANALYSIS_PROVIDER}`,
+    setup: "请在 config/ai.local.json 中设置 analysisProvider 为 codex 或 openai。"
+  };
+}
+
+async function callCodexResearchVerification(context) {
+  await ensureCacheDir();
+  const inputHash = hashKey(JSON.stringify(context));
+  const schemaFile = path.join(CACHE_DIR, "research-verification.schema.json");
+  const outputFile = path.join(CACHE_DIR, `codex-research-verification-${inputHash}-${Date.now()}.json`);
+  await fs.writeFile(schemaFile, JSON.stringify(researchVerificationResponseSchema(), null, 2));
+  const prompt = [
+    "你是买方研究质控员。",
+    "这是只读验证任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议或目标价。",
+    "请检查 analysis 是否兑现 plan 和 investigationFramework：三条调研入口是否覆盖，结论是否有来源证据，是否混用了正文证据和搜索摘要线索，是否遗漏反证/风险。",
+    "如果当前结论依赖 source.freshnessStatus=background、2024/2023 旧资料或 timeWindow 外材料，而缺少 2026/近期补证，必须判为 needs_more_research。",
+    "请重点验证推荐候选标的是否逐项覆盖：行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场；缺估值、供需、持续性证据时必须在 missingQueries 补搜。",
+    "估值低估、政策原文、生活/产品入口、公司覆盖均衡、供需硬证据任一关键轴缺失时，不能 status=pass，必须给出 missingQueries。",
+    "不能把需求增加、收入增长或利润增长直接当作供不应求；供不应求需要产能、交付、库存、涨价、排产或订单超过产能等更强证据。",
+    "如果需要补充资料，请在 missingQueries 给出可直接搜索的查询语句；如果资料严重不足，用 status=insufficient。",
+    "status=pass 只适用于证据覆盖基本够用、缺口和风险已明确标注的情况。",
+    "请用中文输出，并严格返回符合 output schema 的 JSON。",
+    "",
+    JSON.stringify(context)
+  ].join("\n");
+  const args = [
+    "exec",
+    "--cd",
+    ROOT,
+    "--sandbox",
+    CODEX_SANDBOX,
+    "--ephemeral",
+    "--output-schema",
+    schemaFile,
+    "--output-last-message",
+    outputFile,
+    "--color",
+    "never"
+  ];
+  if (CODEX_MODEL) args.push("--model", CODEX_MODEL);
+  appendCodexConfigArgs(args);
+  args.push("-");
+  const resolvedCommand = resolveCodexCommand(CODEX_COMMAND);
+  const result = await spawnWithInput(resolvedCommand, args, prompt, {
+    timeoutMs: CODEX_TIMEOUT_MS,
+    enoentHint: codexCommandSetupHint(CODEX_COMMAND)
+  });
+  let output = "";
+  try {
+    output = await fs.readFile(outputFile, "utf8");
+  } catch {
+    output = result.stdout;
+  }
+  return parseAnalysisJson(output);
+}
+
+async function callResearchVerificationModel(context) {
+  const body = {
+    model: OPENAI_MODEL,
+    input: [
+      {
+        role: "system",
+        content:
+          "你是买方研究质控员。必须用中文输出，只验证给定研究结果的证据覆盖和缺口，不得给买卖建议或目标价。推荐候选标的必须逐项覆盖行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场。依赖旧资料、缺估值、缺政策原文、缺产品/客户数据、公司覆盖不均衡或供需硬证据不足时不能通过。"
+      },
+      {
+        role: "user",
+        content:
+          "请验证下面 JSON 中的调研雷达结果。检查是否覆盖计划和三条调研入口，区分正文证据与搜索摘要线索，指出证据缺口、反证和需要补搜的查询。尤其检查 targets 是否分别有行业景气、业绩涨幅、增长持续性、估值低估、供不应求/卖方市场证据；不能把需求增加直接当作供不应求。若有旧资料替代近期资料、估值证据不足、政策原文不足、生活/产品入口不足、公司覆盖不均衡、供需硬证据不足，status 必须是 needs_more_research 或 insufficient，并在 missingQueries 写可执行补搜。不要把“缺少研报”作为唯一缺口；必须要求补搜公告、财报/IR、券商数据页、行业数据库、政策原文、招投标或可信新闻等替代来源。请返回符合 schema 的 JSON。\n\n" +
+          JSON.stringify(context)
+      }
+    ],
+    text: {
+      format: {
+        type: "json_schema",
+        name: "research_radar_verification",
+        strict: true,
+        schema: researchVerificationResponseSchema()
+      }
+    },
+    max_output_tokens: 1400
+  };
+  const response = await fetchOpenAiResponse(body);
+  const text = extractOpenAiText(response);
+  if (!text) throw new Error("OpenAI 返回为空");
+  return JSON.parse(text);
+}
+
+async function callConfiguredResearchVerificationProvider(context) {
+  if (ANALYSIS_PROVIDER === "codex") {
+    return {
+      provider: "codex",
+      model: CODEX_MODEL || "codex default",
+      verification: await callCodexResearchVerification(context)
+    };
+  }
+  if (ANALYSIS_PROVIDER === "openai") {
+    if (!OPENAI_API_KEY) {
+      return {
+        disabled: true,
+        message: "未配置 OpenAI API Key。可在 config/ai.local.json 的 openai.apiKey 中填写，或启动服务时设置 OPENAI_API_KEY。",
+        setup: "也可以把 analysisProvider 改成 codex，使用本地 Codex CLI 分析。"
+      };
+    }
+    return {
+      provider: "openai",
+      model: OPENAI_MODEL,
+      verification: await callResearchVerificationModel(context)
+    };
+  }
+  return {
+    disabled: true,
+    message: `未知 AI 分析 provider：${ANALYSIS_PROVIDER}`,
+    setup: "请在 config/ai.local.json 中设置 analysisProvider 为 codex 或 openai。"
+  };
+}
+
 module.exports = {
   ANALYSIS_PROVIDER,
   extractOpenAiText,
@@ -310,5 +603,11 @@ module.exports = {
   callConfiguredFinancialAnalysisProvider,
   callCodexResearchAnalysis,
   callResearchAnalysisModel,
-  callConfiguredResearchAnalysisProvider
+  callConfiguredResearchAnalysisProvider,
+  callCodexResearchPlan,
+  callResearchPlanModel,
+  callConfiguredResearchPlanProvider,
+  callCodexResearchVerification,
+  callResearchVerificationModel,
+  callConfiguredResearchVerificationProvider
 };

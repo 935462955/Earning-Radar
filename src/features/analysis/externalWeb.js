@@ -1,6 +1,10 @@
-const { fetchFredSeries, fetchWebSearchResults, flattenWebSearchResults } = require("../../clients/web");
+const { fetchFredSeries, fetchWebSearchResults } = require("../../clients/web");
 const { mapLimit } = require("../../core/async");
 const { hasMeaningfulContext } = require("./context");
+const {
+  fetchResearchUrlSource,
+  researchSearchImpact
+} = require("../research/sourceExtraction");
 
 const US_MACRO_FRED_SERIES = [
   { id: "FEDFUNDS", label: "联邦基金有效利率（月度）" },
@@ -21,6 +25,87 @@ function latestIndicator(indicators, id) {
 function fredIndicatorText(indicator, suffix = "%") {
   if (!indicator) return "";
   return `${indicator.label} ${indicator.value}${suffix}（${indicator.date}，${indicator.source}）`;
+}
+
+function dedupeWebResults(searches = [], limit = 12) {
+  const webResults = [];
+  const failures = [];
+  const seen = new Set();
+  for (const item of searches || []) {
+    const query = item?.query || item?.item || "";
+    if (item?.error) {
+      failures.push({ query, reason: item.error });
+      continue;
+    }
+    if (Array.isArray(item?.failures)) {
+      for (const failure of item.failures) {
+        failures.push({ query, reason: failure.reason || String(failure), source: failure.source || "" });
+      }
+    }
+    if (!Array.isArray(item?.results)) {
+      failures.push({ query, reason: "搜索结果结构缺少 results 数组" });
+      continue;
+    }
+    for (const result of item.results) {
+      const url = String(result?.url || "").trim();
+      if (!url || seen.has(url)) continue;
+      if (resultLooksNoise(result)) continue;
+      seen.add(url);
+      webResults.push({ ...result, url, query });
+      if (webResults.length >= limit) break;
+    }
+    if (webResults.length >= limit) break;
+  }
+  return { webResults, failures };
+}
+
+function resultLooksFetchable(result = {}) {
+  const url = String(result.url || "");
+  if (!/^https?:\/\//i.test(url)) return false;
+  if (/duckduckgo\.com|google\.com|bing\.com|baidu\.com/i.test(url)) return false;
+  if (/\.(?:jpg|jpeg|png|gif|webp|svg|zip|rar)(?:[?#]|$)/i.test(url)) return false;
+  return true;
+}
+
+function resultLooksNoise(result = {}) {
+  const body = `${result.title || ""} ${result.url || ""} ${result.snippet || ""}`;
+  return /百度百科|baike\.baidu\.com|汉语汉字|汉语国学|汉典|zidian|zdic\.net|hanyuguoxue\.com/i.test(body);
+}
+
+async function fetchWebDocumentsFromResults(webResults = [], force = false, options = {}) {
+  const focusKeywords = options.focusKeywords || [];
+  const selected = webResults.filter(resultLooksFetchable).slice(0, options.limit || 4);
+  const documents = await mapLimit(selected, 2, async (result, index) => {
+    const impact = researchSearchImpact(result, result.query || "", index, focusKeywords);
+    return fetchResearchUrlSource(result.url, force, {
+      type: options.type || "web-supplement",
+      title: result.title,
+      sourceKind: options.sourceKind || "联网补充正文",
+      ...impact
+    });
+  });
+  return documents.map((doc, index) => ({
+    ...doc,
+    query: selected[index]?.query || "",
+    snippet: selected[index]?.snippet || "",
+    searchTitle: selected[index]?.title || ""
+  }));
+}
+
+function webSupplementStatus(webResults = [], documents = []) {
+  if (documents.some((doc) => doc.status === "ok" && doc.textSample)) return "ok";
+  if (webResults.length) return "partial";
+  return "partial";
+}
+
+function webEvidenceNotes(webResults = [], documents = []) {
+  const okDocs = documents.filter((doc) => doc.status === "ok");
+  const emptyDocs = documents.filter((doc) => doc.status !== "ok");
+  const notes = [];
+  if (okDocs.length) notes.push(`已抓取 ${okDocs.length} 个公开网页/PDF 正文摘要，可作为外部证据。`);
+  if (webResults.length) notes.push(`搜索命中 ${webResults.length} 条公开网页结果；未抓到正文的结果只能作为待验证线索。`);
+  if (emptyDocs.length) notes.push(`${emptyDocs.length} 个网页/PDF 未抓到正文或被拦截。`);
+  return notes;
 }
 
 async function fetchUsMacroPolicySupplement(force = false) {
@@ -82,17 +167,33 @@ async function fetchUsMacroPolicySupplement(force = false) {
 
 async function fetchChinaMacroPolicySupplement(force = false) {
   const queries = [
-    "中国 货币政策 LPR 社融 M2 PMI 2026 最新",
+    "中国人民银行 2026 货币政策 LPR 社融 M2 最新",
+    "国家统计局 2026 PMI 工业利润 经济运行 最新",
     "China monetary policy LPR M2 PMI credit growth 2026 latest"
   ];
   const searches = await mapLimit(queries, 2, (query) => fetchWebSearchResults(query, force, 4));
-  const { webResults, failures } = flattenWebSearchResults(searches);
+  const { webResults: rawWebResults, failures } = dedupeWebResults(searches, 8);
+  const webResults = filterRelevantWebResults(
+    rawWebResults,
+    ["LPR", "社融", "M2", "PMI", "货币政策", "央行", "中国人民银行", "国家统计局", "财政", "credit growth", "monetary"],
+    0
+  );
+  const documents = await fetchWebDocumentsFromResults(webResults, force, {
+    limit: 3,
+    sourceKind: "宏观政策联网补充",
+    focusKeywords: ["LPR", "社融", "M2", "PMI", "货币政策", "央行", "财政"]
+  });
+  const okDocs = documents.filter((doc) => doc.status === "ok");
   return {
-    status: webResults.length ? "ok" : "partial",
-    source: "DuckDuckGo Lite public web search snippets",
+    status: okDocs.length ? "ok" : webResults.length ? "partial" : "partial",
+    source: okDocs.length
+      ? "DuckDuckGo Lite public web search + fetched public webpages"
+      : "DuckDuckGo Lite public web search snippets",
     generatedAt: new Date().toISOString(),
-    summary: webResults.length
-      ? "已联网检索中国货币政策、LPR、社融、M2 和 PMI 相关公开网页摘要；AI 应把这些摘要作为待验证背景变量。"
+    summary: okDocs.length
+      ? "已联网检索并抓取中国货币政策、LPR、社融、M2 和 PMI 相关公开网页正文摘要；AI 可作为宏观背景证据使用，并需标注来源。"
+      : webResults.length
+        ? "已联网检索中国货币政策、LPR、社融、M2 和 PMI 相关公开网页摘要；AI 应把这些摘要作为待验证背景变量。"
       : "尝试联网检索中国宏观数据，但未获得可用摘要。",
     monetaryPolicy: "联网摘要见 webResults；需关注 LPR/MLF/逆回购、社融信贷和财政支出节奏。",
     liquidity: "联网摘要见 webResults；需结合社融、M2、信用利差和资本市场流动性验证。",
@@ -100,21 +201,25 @@ async function fetchChinaMacroPolicySupplement(force = false) {
     riskFreeRate: "未接入稳定的中国国债收益率结构化接口，需以外部摘要或本地配置补充。",
     queries,
     webResults,
+    documents,
     failures,
-    notes: ["公开搜索摘要可能有滞后或噪声，不能替代央行/统计局/交易所原文。"]
+    notes: [
+      ...webEvidenceNotes(webResults, documents),
+      "公开搜索摘要和网页正文可能有滞后或噪声，不能替代央行/统计局/交易所原文。"
+    ]
   };
 }
 
 function industrySearchQueries(financials, profile = {}) {
   const year = new Date().getFullYear();
-  const name = [profile.name, financials.name, financials.symbol].filter(Boolean).join(" ");
+  const name = [financials.symbol, profile.chineseName, profile.name, financials.name].filter(Boolean).join(" ");
   const industry = [profile.sector, profile.industry].filter(Boolean).join(" ");
   const description = String(profile.businessDescription || "").slice(0, 160);
   const text = [industry, description].join(" ").toLowerCase();
   const queries = [];
   if (financials.market === "cn") {
-    queries.push(`${financials.name || financials.symbol} ${industry} 行业景气 订单 价格 供需 ${year}`);
-    queries.push(`${industry || financials.name || financials.symbol} 行业 天花板 竞争格局 需求 ${year}`);
+    queries.push(`${name} ${industry} 股票 行业景气 订单 价格 供需 ${year}`);
+    queries.push(`${industry || name} ${name} 行业 天花板 竞争格局 需求 ${year}`);
   } else {
     queries.push(`${name} ${industry} demand pricing supply industry outlook ${year}`);
     if (/memory|dram|nand|hbm|storage|semiconductor|chip|半导体|存储|芯片/i.test(text)) {
@@ -126,23 +231,96 @@ function industrySearchQueries(financials, profile = {}) {
   return [...new Set(queries.map((query) => query.replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 3);
 }
 
+function uniqueParts(parts = []) {
+  const seen = new Set();
+  return parts
+    .map((part) => String(part || "").trim())
+    .filter(Boolean)
+    .filter((part) => {
+      const key = part.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+function companySearchQueries(financials, profile = {}) {
+  const year = new Date().getFullYear();
+  const symbol = String(financials.symbol || "").trim();
+  const names = uniqueParts([profile.chineseName, profile.name, financials.name]);
+  const name = uniqueParts([symbol, ...names]).join(" ");
+  const industry = [profile.sector, profile.industry].filter(Boolean).join(" ");
+  const description = String(profile.businessDescription || "").replace(/\s+/g, " ").slice(0, 120);
+  const queries = [];
+  if (financials.market === "cn") {
+    queries.push(`${name} 股票 市场份额 竞争格局 定价权 客户认证 专利 壁垒 ${year}`);
+    queries.push(`${name} ${industry || description} 股票 调研 订单 价格 产能 客户 ${year}`);
+    queries.push(`${name} 股票 替代风险 竞争对手 行业地位 产品壁垒 ${year}`);
+  } else {
+    queries.push(`${name} market share competitors pricing power customers patents moat ${year}`);
+    queries.push(`${name} ${industry || description} investor relations backlog pricing demand customer concentration ${year}`);
+    queries.push(`${name} competitive position replacement risk industry outlook ${year}`);
+  }
+  return [...new Set(queries.map((query) => query.replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 4);
+}
+
+function companyRelevanceTerms(financials, profile = {}) {
+  const terms = uniqueParts([
+    financials.symbol,
+    financials.name,
+    profile.chineseName,
+    profile.name,
+    profile.industry,
+    profile.sector
+  ]);
+  return terms.filter((term) => term.length >= 2);
+}
+
+function industryRelevanceTerms(financials, profile = {}) {
+  const terms = uniqueParts([
+    financials.symbol,
+    financials.name,
+    profile.chineseName,
+    profile.name,
+    profile.industry
+  ]);
+  return terms.filter((term) => term.length >= 3 || /^\d{4,}$/.test(term));
+}
+
+function filterRelevantWebResults(webResults = [], terms = [], fallbackLimit = 8) {
+  if (!terms.length) return webResults;
+  const relevant = webResults.filter((result) => {
+    const body = `${result.title || ""} ${result.snippet || ""} ${result.url || ""}`.toLowerCase();
+    return terms.some((term) => body.includes(term.toLowerCase()));
+  });
+  return relevant.length ? relevant : webResults.slice(0, fallbackLimit);
+}
+
 async function fetchIndustryWebSupplement(financials, profile = {}, force = false) {
   const queries = industrySearchQueries(financials, profile);
   const searches = await mapLimit(queries, 2, (query) => fetchWebSearchResults(query, force, 5));
-  const { webResults, failures } = flattenWebSearchResults(searches);
-  const status = webResults.length ? "ok" : "partial";
+  const { webResults: rawWebResults, failures } = dedupeWebResults(searches, 10);
+  const webResults = filterRelevantWebResults(rawWebResults, industryRelevanceTerms(financials, profile), 8).slice(0, 10);
+  const documents = await fetchWebDocumentsFromResults(webResults, force, {
+    limit: 4,
+    sourceKind: "行业景气联网补充",
+    focusKeywords: ["行业景气", "订单", "价格", "库存", "供需", "capex", "demand", "pricing", "supply", "inventory"]
+  });
+  const status = webSupplementStatus(webResults, documents);
   return {
     status,
-    source: "DuckDuckGo Lite public web search snippets",
+    source: documents.some((doc) => doc.status === "ok")
+      ? "DuckDuckGo Lite public web search + fetched public webpages"
+      : "DuckDuckGo Lite public web search snippets",
     generatedAt: new Date().toISOString(),
     sector: profile.sector || "",
     industry: profile.industry || "",
     key: "web:industry-search",
     cycleStage: webResults.length
-      ? "已联网检索行业公开网页摘要；AI 需要基于 webResults 中的标题、摘要、来源链接判断景气阶段，不能把搜索结果当作已验证事实。"
+      ? "已联网检索行业公开网页摘要，并尽量抓取正文；AI 需要优先基于 documents 正文摘要，其次基于 webResults 标题/摘要判断景气阶段，不能把搜索结果当作已验证事实。"
       : "未获得可用行业网页摘要，仍只能使用本地默认行业框架和公司财报证据。",
     ceiling: webResults.length
-      ? "行业天花板和周期位置需要结合 webResults、公司财报、价格/订单/库存/产能证据交叉验证。"
+      ? "行业天花板和周期位置需要结合联网 documents/webResults、公司财报、价格/订单/库存/产能证据交叉验证。"
       : "缺少可用联网行业上下文，无法判断行业天花板。",
     demandDrivers: webResults.map((item) => item.snippet || item.title).filter(Boolean).slice(0, 5),
     supplyConstraints: webResults
@@ -155,8 +333,72 @@ async function fetchIndustryWebSupplement(financials, profile = {}, force = fals
       .slice(0, 5),
     queries,
     webResults,
+    documents,
     failures,
-    notes: ["搜索摘要只作为外部上下文线索，关键结论仍需优先引用公司财报和公告原文。"]
+    notes: [
+      ...webEvidenceNotes(webResults, documents),
+      "联网正文可作为外部证据，搜索摘要只作为线索；关键结论仍需优先引用公司财报和公告原文。"
+    ]
+  };
+}
+
+async function fetchCompanyWebSupplement(financials, profile = {}, force = false) {
+  const queries = companySearchQueries(financials, profile);
+  const searches = await mapLimit(queries, 2, (query) => fetchWebSearchResults(query, force, 5));
+  const { webResults: rawWebResults, failures } = dedupeWebResults(searches, 12);
+  const webResults = filterRelevantWebResults(rawWebResults, companyRelevanceTerms(financials, profile), 8).slice(0, 10);
+  const documents = await fetchWebDocumentsFromResults(webResults, force, {
+    limit: 5,
+    sourceKind: "公司壁垒/竞争格局联网补充",
+    focusKeywords: [
+      "市场份额",
+      "竞争格局",
+      "定价权",
+      "客户认证",
+      "专利",
+      "壁垒",
+      "替代",
+      "market share",
+      "competitor",
+      "pricing power",
+      "patent",
+      "moat"
+    ]
+  });
+  const okDocs = documents.filter((doc) => doc.status === "ok");
+  return {
+    status: okDocs.length ? "ok" : webResults.length ? "partial" : "partial",
+    source: okDocs.length
+      ? "DuckDuckGo Lite public web search + fetched public webpages"
+      : "DuckDuckGo Lite public web search snippets",
+    generatedAt: new Date().toISOString(),
+    key: "web:company-competitive-context",
+    summary: okDocs.length
+      ? "已联网抓取公司壁垒、竞争格局、客户、专利、定价权或替代风险相关网页正文摘要；AI 可用作外部证据并需标注来源。"
+      : webResults.length
+        ? "已联网检索公司壁垒、竞争格局、客户、专利、定价权或替代风险相关网页摘要；AI 只能作为待验证线索使用。"
+        : "未获得公司壁垒和竞争格局的可用联网资料。",
+    moatEvidence: okDocs.map((doc) => doc.textSample).filter(Boolean).slice(0, 3),
+    competitionEvidence: webResults
+      .filter((item) => /竞争|市场份额|市占率|competitor|market share|competitive/i.test(`${item.title} ${item.snippet}`))
+      .map((item) => item.snippet || item.title)
+      .slice(0, 5),
+    pricingEvidence: webResults
+      .filter((item) => /价格|定价|pricing|price|margin/i.test(`${item.title} ${item.snippet}`))
+      .map((item) => item.snippet || item.title)
+      .slice(0, 5),
+    customerEvidence: webResults
+      .filter((item) => /客户|认证|订单|customer|certification|backlog|order/i.test(`${item.title} ${item.snippet}`))
+      .map((item) => item.snippet || item.title)
+      .slice(0, 5),
+    queries,
+    webResults,
+    documents,
+    failures,
+    notes: [
+      ...webEvidenceNotes(webResults, documents),
+      "公司壁垒和定价权结论必须和财务毛利率、现金流、客户集中、合同负债、订单或公告原文交叉验证。"
+    ]
   };
 }
 
@@ -169,5 +411,7 @@ module.exports = {
   fetchUsMacroPolicySupplement,
   fetchChinaMacroPolicySupplement,
   industrySearchQueries,
-  fetchIndustryWebSupplement
+  companySearchQueries,
+  fetchIndustryWebSupplement,
+  fetchCompanyWebSupplement
 };

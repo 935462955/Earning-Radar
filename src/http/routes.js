@@ -4,7 +4,15 @@ const { getUsRankings, getAshareRankings, parseRankingOptions } = require("../fe
 const { getUsCalendar, getAshareCalendar } = require("../features/calendar");
 const { getUsCompanyProfiles, getAshareCompanyProfiles } = require("../features/companyProfiles");
 const { getFinancials, getFinancialAnalysis } = require("../features/financials");
-const { getResearchAnalysis } = require("../features/research");
+const {
+  getResearchAnalysis,
+  createResearchJob,
+  getResearchJob,
+  getLatestResearchJob,
+  listResearchJobs,
+  approveResearchJob,
+  reviseResearchJob
+} = require("../features/research");
 const { getChineseTranslation } = require("../features/translation");
 const { getStatus } = require("../features/status");
 const { readRequestJson, sendJson } = require("./responses");
@@ -24,6 +32,7 @@ function researchInputFromRequest(body, searchParams) {
     urls: body.urls || searchParams.get("urls") || "",
     text: body.text || searchParams.get("text") || "",
     focus: body.focus || searchParams.get("focus") || "",
+    lookbackDays: body.lookbackDays || searchParams.get("lookbackDays") || "",
     autoDiscover:
       body.autoDiscover === true ||
       body.autoDiscover === 1 ||
@@ -111,6 +120,50 @@ async function route(req, res) {
         200,
         await getResearchAnalysis(researchInputFromRequest(body, searchParams), forceRefresh(searchParams))
       );
+      return;
+    }
+    if (pathname === "/api/research/jobs") {
+      if (req.method === "GET") {
+        sendJson(
+          res,
+          200,
+          await listResearchJobs({ limit: searchParams.get("limit") || "" })
+        );
+        return;
+      }
+      if (req.method !== "POST") {
+        sendJson(res, 405, { error: "Method Not Allowed" });
+        return;
+      }
+      const body = await readRequestJson(req, 2 * 1024 * 1024);
+      sendJson(res, 200, await createResearchJob(researchInputFromRequest(body, searchParams), forceRefresh(searchParams)));
+      return;
+    }
+    if (pathname === "/api/research/jobs/latest" && req.method === "GET") {
+      const job = await getLatestResearchJob();
+      sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
+      return;
+    }
+    const researchJobMatch = pathname.match(/^\/api\/research\/jobs\/([^/]+)(?:\/([^/]+))?$/);
+    if (researchJobMatch) {
+      const [, jobId, action] = researchJobMatch;
+      if (!action && req.method === "GET") {
+        const job = await getResearchJob(jobId);
+        sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
+        return;
+      }
+      if (action === "approve" && req.method === "POST") {
+        const job = await approveResearchJob(jobId);
+        sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
+        return;
+      }
+      if (action === "revise" && req.method === "POST") {
+        const body = await readRequestJson(req, 512 * 1024);
+        const job = await reviseResearchJob(jobId, body.feedback || "");
+        sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
+        return;
+      }
+      sendJson(res, 405, { error: "Method Not Allowed" });
       return;
     }
     if (pathname === "/api/status") {

@@ -77,8 +77,8 @@ function spawnWithInput(command, args, input, options = {}) {
     };
     timer = setTimeout(() => {
       child.kill("SIGTERM");
-      finish(new Error(`Codex 分析超时，已超过 ${(options.timeoutMs || 180000) / 1000} 秒`));
-    }, options.timeoutMs || 180000);
+      finish(new Error(`Codex 分析超时，已超过 ${(options.timeoutMs || 3600000) / 1000} 秒`));
+    }, options.timeoutMs || 3600000);
     child.stdout.on("data", (chunk) => stdout.push(chunk));
     child.stderr.on("data", (chunk) => stderr.push(chunk));
     child.on("error", (error) => {

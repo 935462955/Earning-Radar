@@ -19,6 +19,15 @@ function fieldValue(data, key) {
   return value || "";
 }
 
+function productSummaryFromDescription(text) {
+  const normalized = normalizedDescription(text, 2600);
+  if (!normalized) return "";
+  const match = normalized.match(
+    /(?:主要产品包括|主要产品为|产品主要包括|产品包括|产品覆盖|服务包括|主要服务包括|主要应用于|产品主要应用于)[^。；;]{8,420}[。；;]?/
+  );
+  return match ? normalizedDescription(match[0], 520) : "";
+}
+
 async function fetchNasdaqCompanyProfile(symbol, force = false) {
   const url = `https://api.nasdaq.com/api/company/${encodeURIComponent(
     symbol
@@ -32,8 +41,12 @@ async function fetchNasdaqCompanyProfile(symbol, force = false) {
     sector: fieldValue(data, "Sector"),
     industry: fieldValue(data, "Industry"),
     region: fieldValue(data, "Region"),
+    mainBusiness: businessDescription,
+    companyIntro: businessDescription,
+    productSummary: productSummaryFromDescription(businessDescription),
     businessDescription,
     profileSource: businessDescription ? "Nasdaq company profile" : "",
+    profileVersion: 2,
     status: businessDescription ? "ok" : "empty"
   };
 }
@@ -56,8 +69,12 @@ async function fetchSecCompanyProfile(symbol, company, force = false) {
     sector: "",
     industry: sicDescription,
     region: "",
+    mainBusiness: sicDescription ? `SEC 行业分类：${sicDescription}` : "",
+    companyIntro: "",
+    productSummary: "",
     businessDescription: sicDescription ? `SEC 行业分类：${sicDescription}` : "",
     profileSource: sicDescription ? "SEC submissions" : "",
+    profileVersion: 2,
     status: sicDescription ? "ok" : "empty"
   };
 }
@@ -157,6 +174,9 @@ async function fetchAshareCompanyProfile(symbol, force = false) {
   const data = payload?.result?.data?.[0] || {};
   const quoteMap = await fetchAshareQuotes([secucode], force);
   const quote = quoteMap.get(code) || {};
+  const mainBusiness = normalizedDescription(data.MAIN_BUSINESS || "", 700);
+  const companyIntro = normalizedDescription(data.ORG_PROFIE || "", 2600);
+  const productSummary = productSummaryFromDescription(companyIntro);
   return {
     symbol: code,
     name: data.SECURITY_NAME_ABBR || quote.name || code,
@@ -165,13 +185,17 @@ async function fetchAshareCompanyProfile(symbol, force = false) {
     industry: quote.industry || data.MAIN_BUSINESS || "",
     region: data.REGIONBK || "",
     marketCap: ashareMarketCapDisplay(quote.marketCap),
+    mainBusiness,
+    companyIntro,
+    productSummary,
     businessDescription: normalizedDescription(
-      [data.MAIN_BUSINESS ? `主营业务：${data.MAIN_BUSINESS}` : "", data.ORG_PROFIE || ""]
+      [mainBusiness ? `主营业务：${mainBusiness}` : "", companyIntro]
         .filter(Boolean)
-        .join("。"),
-      1800
+        .join(" "),
+      3200
     ),
     profileSource: "东方财富 F10 公司资料",
+    profileVersion: 2,
     status: data.SECURITY_CODE ? "ok" : "empty"
   };
 }

@@ -30,6 +30,7 @@ async function serveStatic(req, res, pathname) {
   if (filePath === "/ashare-calendar") filePath = "/ashare-calendar.html";
   if (filePath === "/financials") filePath = "/financials.html";
   if (filePath === "/research") filePath = "/research.html";
+  if (filePath === "/research-history") filePath = "/research-history.html";
   const resolved = path.normalize(path.join(PUBLIC_DIR, filePath));
   if (!isPublicFilePath(resolved)) {
     sendJson(res, 403, { error: "Forbidden" });

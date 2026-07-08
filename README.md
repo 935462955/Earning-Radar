@@ -28,7 +28,7 @@ pnpm dev
 pnpm dev:server
 ```
 
-财务报表页的“AI 分析”默认点击后唤起本机 `codex exec` 做只读分析，不会在页面加载或刷新图表时自动调用。推荐复制本地配置文件；`config/ai.local.json` 已被 `.gitignore` 排除，不会上传到 GitHub。
+财务报表页的“AI 分析”默认点击后唤起本机 `codex exec` 做只读分析，不会在页面加载或刷新图表时自动调用。默认超时为 1 小时，Codex 调用会用 `model_reasoning_effort="xhigh"`；如本机 Codex 登录方式支持 fast mode，会同时传入 `service_tier="fast"` 和 `features.fast_mode=true`。推荐复制本地配置文件；`config/ai.local.json` 已被 `.gitignore` 排除，不会上传到 GitHub。
 
 ```bash
 cp config/ai.example.json config/ai.local.json
@@ -43,8 +43,12 @@ cp config/analysis-context.example.json config/analysis-context.local.json
   "codex": {
     "command": "codex",
     "model": "",
-    "timeoutMs": 180000,
-    "sandbox": "read-only"
+    "timeoutMs": 3600000,
+    "sandbox": "read-only",
+    "reasoningEffort": "xhigh",
+    "serviceTier": "fast",
+    "fastMode": true,
+    "configOverrides": {}
   },
   "openai": {
     "apiKey": "",
@@ -97,6 +101,7 @@ AI_ANALYSIS_PROVIDER="openai" OPENAI_API_KEY="你的 key" OPENAI_MODEL="gpt-4.1-
 - 如果本地宏观或行业上下文缺失，AI 分析会在调用模型前自动联网补充公开数据：美股宏观优先读取 FRED CSV 指标（联邦基金利率、10年期美债、期限利差、CPI、失业率），行业上下文通过 DuckDuckGo Lite 检索公开网页摘要；A股宏观和行业上下文也会通过公开网页摘要补充。联网补充数据缓存 12 小时，搜索摘要只作为线索，最终结论仍需结合财报和公告原文验证。
 - AI 分析会额外展示“资料覆盖”：美股自动尝试读取 SEC 最新 10-Q/10-K/20-F/40-F、招股书/发行文件和 8-K/6-K 主文档，并抽取需求、价格、竞争、客户、产能、现金流等关键词上下文；A股自动尝试匹配东方财富公告中的财报、招股说明书和投资者关系/业绩说明会记录链接。A股 PDF 正文解析暂未接入，若只拿到链接会标为“部分”。
 - 首次强制刷新可能需要几十秒到一两分钟，后续会命中本地 `.cache/` 缓存，通常是秒级。
+- 研报雷达的 Agent 调研任务会把最新一次任务和最终结果持久化到 `.cache/`；刷新页面或重启服务后，会自动恢复上次计划、进度或结果，不会因为打开页面而重新调用大模型。
 - 排名中的单公司分析结果和 8-K/6-K 业绩发布稿解析结果会按披露季度、公司、accession 和当前分析参数长期缓存在 `.cache/` 中；同一批公司已经分析过后，即使第二天再次打开或刷新，也会优先复用缓存，不会每天重新拉取并解析同一份财报。如果同一家公司后来提交了新的 8-K/6-K、10-Q 或 10-K，SEC accession 会变化，缓存 key 也会变化，系统会重新拉取并解析新财报。
 - 排名列表会显示每家公司下一次财报日期。美股使用 Nasdaq earnings calendar 按未来日期批量扫描，默认最多查未来 `90` 天，也就是最多 `91` 次日历接口；找到本页所有公司后会按 10 天批次提前停止，每个日期缓存 6 小时。A股使用东方财富 `RPT_PUBLIC_BS_APPOIN` 预约披露表按下一报告期批量查询，一页 500 条；如果下一报告期预约表已经公布，通常约 1-12 次接口，未公布时 1 次返回空并显示“未公布”。这两者都不是每家公司单独请求。
 

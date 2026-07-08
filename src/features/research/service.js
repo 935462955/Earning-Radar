@@ -17,6 +17,8 @@ const {
   trimResearchText,
   fetchResearchUrlSource,
   fetchResearchSearchSources,
+  normalizeResearchLookbackDays,
+  researchTimeWindow,
   buildResearchAnalysisContext
 } = require("./sources");
 
@@ -37,12 +39,14 @@ async function getResearchAnalysis(input = {}, force = false) {
     }));
   const text = String(input.text || input.manualText || "").trim();
   const focus = String(input.focus || input.keywords || "").trim();
+  const lookbackDays = normalizeResearchLookbackDays(input.lookbackDays ?? input.timeRangeDays ?? input.days);
+  const timeWindow = researchTimeWindow({ lookbackDays });
   const requestedAutoDiscover =
     input.autoDiscover === true ||
     input.autoDiscover === 1 ||
     String(input.autoDiscover || "").toLowerCase() === "true";
   const autoDiscover = requestedAutoDiscover || (!urls.length && !text && !focus);
-  const cacheInput = { urls, text, focus, autoDiscover };
+  const cacheInput = { urls, text, focus, autoDiscover, lookbackDays };
   const inputHash = hashKey(JSON.stringify(stableAnalysisInputForHash(cacheInput)));
   const cacheName = `llm-research-analysis-v2-${ANALYSIS_PROVIDER}-${inputHash}.json`;
   if (!force) {
@@ -79,7 +83,9 @@ async function getResearchAnalysis(input = {}, force = false) {
     : Math.min(RESEARCH_DISCOVERY_FETCH_LIMIT, 4);
   const searchPayload = await fetchResearchSearchSources(focus, force, {
     autoDiscover,
-    limit: autoDiscover ? discoveryResultLimit : 10
+    limit: autoDiscover ? discoveryResultLimit : 10,
+    lookbackDays,
+    timeWindow
   });
   const discoveredCandidates = autoDiscover
     ? searchPayload.sources
@@ -110,12 +116,12 @@ async function getResearchAnalysis(input = {}, force = false) {
       sources,
       searches: searchPayload.searches || [],
       message: autoDiscover
-        ? "自动搜索没有找到可分析的正文或摘要。可以输入研究主题缩小范围，或补充专业资料链接/正文。"
-        : "没有可分析的正文或搜索摘要。可以换专业资料链接，或把研报/公告正文粘贴到输入框。"
+        ? "自动搜索没有找到可分析的正文或摘要。可以输入研究主题缩小范围，或补充公告、财报、IR、券商数据、行业数据、政策新闻或研报链接/正文。"
+        : "没有可分析的正文或搜索摘要。可以换公告、财报、IR、券商数据、行业数据、政策新闻或研报链接，或把正文粘贴到输入框。"
     };
   }
 
-  const context = buildResearchAnalysisContext({ urls, text, focus, autoDiscover }, sources, searchPayload.searches);
+  const context = buildResearchAnalysisContext({ urls, text, focus, autoDiscover, lookbackDays, timeWindow }, sources, searchPayload.searches);
   const providerResult = await callConfiguredResearchAnalysisProvider(context);
   if (providerResult.disabled) {
     return {
@@ -139,11 +145,13 @@ async function getResearchAnalysis(input = {}, force = false) {
     inputHash,
     focus,
     autoDiscover,
+    lookbackDays,
+    timeWindow,
     sourceCount: sources.length,
     usableSourceCount: usableSources.length,
     discoveredSourceCount: discoveredUrlSources.length,
     discoveryNote: autoDiscover
-      ? "系统按来源权威、近期性、研报/PDF 特征、搜索排序和主题命中度自动发现资料；真实阅读量通常不可得。"
+      ? "系统按来源权威、近期性、专业/数据特征、搜索排序和主题命中度自动发现公告、财报、券商数据、行业数据、政策新闻和研报等资料；真实阅读量通常不可得。"
       : "",
     sources,
     searches: searchPayload.searches || [],

@@ -65,24 +65,3 @@ export function renderFinancialTable(payload, points) {
     </div>
   </section>`;
 }
-
-export function renderFinancialMethod(payload) {
-  const notes = payload.accuracyNotes || [];
-  $("#financial-method").innerHTML = `<div class="criteria-grid">
-    <div>
-      <span>横坐标口径</span>
-      <strong>季度报告期</strong>
-      <p>${payload.quarterly?.length ? "优先展示季度序列，最近 20 个报告期可通过底部滑块缩放。" : "当前公司缺少季度序列，回退到年度序列。"}</p>
-    </div>
-    <div>
-      <span>数据来源</span>
-      <strong>${escapeHtml(payload.market === "cn" ? "东方财富结构化报表" : "SEC companyfacts")}</strong>
-      <p>${escapeHtml(payload.source || "")}</p>
-    </div>
-    <div>
-      <span>准确性说明</span>
-      <strong>不做缺失值猜算</strong>
-      <p>${escapeHtml(notes.join(" ") || "缺失或无法明确归属季度的数据不会被强行估算。")}</p>
-    </div>
-  </div>`;
-}

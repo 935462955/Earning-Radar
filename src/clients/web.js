@@ -86,7 +86,31 @@ function parseDuckDuckGoLiteResults(html, limit = WEB_CONTEXT_RESULTS_LIMIT) {
   return results;
 }
 
-async function fetchWebSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
+function parseBingResults(html, limit = WEB_CONTEXT_RESULTS_LIMIT) {
+  const results = [];
+  const h2Pattern = /<h2[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>\s*<\/h2>([\s\S]*?)(?=<h2\b|<li\b[^>]*class=["']b_algo["']|<\/ol>|$)/gi;
+  let match;
+  while ((match = h2Pattern.exec(html)) && results.length < limit) {
+    const href = match[1].match(/\bhref=(["'])([\s\S]*?)\1/i)?.[2] || "";
+    const url = decodeHtmlEntities(href);
+    const title = textFromHtmlFragment(match[2]);
+    const block = match[3] || "";
+    const snippet =
+      textFromHtmlFragment(block.match(/<p[^>]*>([\s\S]*?)<\/p>/i)?.[1] || "") ||
+      textFromHtmlFragment(block.match(/<div[^>]+class=["']b_caption["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || "");
+    if (!title || !/^https?:\/\//i.test(url)) continue;
+    if (/bing\.com\/(?:search|images|videos|ck\/)/i.test(url)) continue;
+    results.push({
+      title,
+      url,
+      snippet,
+      source: "Bing"
+    });
+  }
+  return results;
+}
+
+async function fetchDuckDuckGoSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
   const url = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`;
   const html = await cachedPublicText(url, force, WEB_CONTEXT_TTL, {
     Accept: "text/html,application/xhtml+xml,*/*"
@@ -98,6 +122,47 @@ async function fetchWebSearchResults(query, force = false, limit = WEB_CONTEXT_R
   };
 }
 
+async function fetchBingSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
+  const url = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
+  const html = await cachedPublicText(url, force, WEB_CONTEXT_TTL, {
+    Accept: "text/html,application/xhtml+xml,*/*",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.7"
+  });
+  return {
+    query,
+    url,
+    results: parseBingResults(html, limit)
+  };
+}
+
+async function fetchWebSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
+  const failures = [];
+  try {
+    const duck = await fetchDuckDuckGoSearchResults(query, force, limit);
+    if (duck.results.length) return duck;
+    failures.push({ source: "DuckDuckGo Lite", reason: "未解析到搜索结果" });
+  } catch (error) {
+    failures.push({ source: "DuckDuckGo Lite", reason: error.message });
+  }
+  try {
+    const bing = await fetchBingSearchResults(query, force, limit);
+    return {
+      ...bing,
+      fallback: "Bing",
+      failures: [...failures, ...(bing.results.length ? [] : [{ source: "Bing", reason: "未解析到搜索结果" }])]
+    };
+  } catch (error) {
+    return {
+      query,
+      url: "",
+      results: [],
+      error: [...failures, { source: "Bing", reason: error.message }]
+        .map((item) => `${item.source}: ${item.reason}`)
+        .join("; ")
+    };
+  }
+}
+
 function flattenWebSearchResults(searches = []) {
   const webResults = [];
   const failures = [];
@@ -106,6 +171,11 @@ function flattenWebSearchResults(searches = []) {
     if (item?.error) {
       failures.push({ query, reason: item.error });
       continue;
+    }
+    if (Array.isArray(item?.failures)) {
+      for (const failure of item.failures) {
+        failures.push({ query, reason: failure.reason || String(failure), source: failure.source || "" });
+      }
     }
     const results = Array.isArray(item?.results) ? item.results : [];
     if (!Array.isArray(item?.results)) {
@@ -127,6 +197,9 @@ module.exports = {
   fetchFredSeries,
   duckDuckGoTargetUrl,
   parseDuckDuckGoLiteResults,
+  parseBingResults,
+  fetchDuckDuckGoSearchResults,
+  fetchBingSearchResults,
   fetchWebSearchResults,
   flattenWebSearchResults
 };

@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>研报雷达</title>
-    <link rel="stylesheet" href="/styles.css?v=20260704a" />
-    <script type="module" src="/app.js?v=20260704a"></script>
+    <title>调研雷达</title>
+    <link rel="stylesheet" href="/styles.css?v=20260706a" />
+    <script type="module" src="/app.js?v=20260706a"></script>
   </head>
   <body data-page="research" data-market="cn">
     <header class="topbar">
@@ -18,19 +18,21 @@
         <a href="/calendar.html">美股日历</a>
         <a href="/ashare.html">A股排名</a>
         <a href="/ashare-calendar.html">A股日历</a>
-        <a class="active" href="/research.html">研报雷达</a>
+        <a class="active" href="/research.html">调研雷达</a>
+        <a href="/research-history.html">调研历史</a>
       </nav>
     </header>
 
     <main class="shell">
       <section class="toolbar">
         <div>
-          <h1>研报雷达</h1>
-          <p>自动发现近期专业资料，也可手动补充链接或正文</p>
+          <h1>调研雷达</h1>
+          <p>自动发现公告、财报、券商数据、行业数据、政策新闻和研报等多源资料</p>
         </div>
         <div class="actions">
+          <a class="secondary-button" href="/research-history.html">历史任务</a>
           <button class="secondary-button" id="refresh-research" type="button">强制刷新</button>
-          <button class="secondary-button" id="discover-research" type="button">自动搜研报</button>
+          <button class="secondary-button" id="discover-research" type="button">自动调研</button>
           <button class="primary-button" id="analyze-research" type="button">AI 汇总</button>
         </div>
       </section>
@@ -46,8 +48,8 @@
             <p>新业态、新产品、新应用场景，市场是否持续打开。</p>
           </div>
           <div>
-            <span>财报/调研</span>
-            <p>财报、交流、调研和投研中是否出现景气上行、拐点、供不应求。</p>
+            <span>专业数据</span>
+            <p>财报、交流、调研、投研、券商数据和行业数据是否显示景气上行、拐点、供不应求。</p>
           </div>
           <div>
             <span>新闻/政策</span>
@@ -56,24 +58,28 @@
         </div>
       </section>
 
-      <section class="research-controls" aria-label="研报资料输入">
+      <section class="research-controls" aria-label="调研资料输入">
         <label class="research-field research-url-field">
-          <span>专业资料链接（可选）</span>
-          <textarea id="research-urls" rows="5" placeholder="可选：每行一个链接，券商研报、公司公告/IR、交易所/SEC、行业协会、财经新闻网页"></textarea>
+          <span>调研资料链接（可选）</span>
+          <textarea id="research-urls" rows="5" placeholder="可选：每行一个链接，公司公告/IR、交易所/SEC、券商个股/行业数据、行业协会、政策原文、财经新闻、券商研报"></textarea>
         </label>
         <label class="research-field research-text-field">
           <span>手动粘贴正文（可选）</span>
-          <textarea id="research-text" rows="5" placeholder="可选：链接抓不到正文时，把研报、纪要、公告或文章正文粘贴在这里"></textarea>
+          <textarea id="research-text" rows="5" placeholder="可选：链接抓不到正文时，把公告、财报、纪要、数据页摘要、政策新闻、研报等正文粘贴在这里"></textarea>
         </label>
         <label class="research-field research-focus-field">
           <span>研究主题/关键词（可选）</span>
           <input id="research-focus" type="text" placeholder="例：存储，机器人，AI 算力，铜，船舶；留空则自动扫描近期资料" />
         </label>
+        <label class="research-field research-lookback-field">
+          <span>查找时间范围</span>
+          <input id="research-lookback-days" type="number" min="1" max="365" step="1" value="14" />
+        </label>
       </section>
 
       <section class="status-line" id="research-status" role="status"></section>
-      <section class="research-result" id="research-result" aria-label="研报汇总结果">
-        <div class="empty-cell">点击自动搜研报，或输入资料后点击 AI 汇总。</div>
+      <section class="research-result" id="research-result" aria-label="调研汇总结果">
+        <div class="empty-cell">点击自动调研，或输入资料后点击 AI 汇总。</div>
       </section>
     </main>
   </body>

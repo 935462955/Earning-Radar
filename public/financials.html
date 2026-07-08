@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>财务报表分析</title>
-    <link rel="stylesheet" href="/styles.css?v=20260703b" />
+    <link rel="stylesheet" href="/styles.css?v=20260707a" />
     <script src="/vendor/echarts.min.js" defer></script>
-    <script type="module" src="/app.js?v=20260703b"></script>
+    <script type="module" src="/app.js?v=20260707a"></script>
   </head>
   <body data-page="financials" data-market="us">
     <header class="topbar">
@@ -19,7 +19,7 @@
         <a href="/calendar.html">美股日历</a>
         <a href="/ashare.html">A股排名</a>
         <a href="/ashare-calendar.html">A股日历</a>
-        <a href="/research.html">研报雷达</a>
+        <a href="/research.html">调研雷达</a>
       </nav>
     </header>
 
@@ -40,6 +40,8 @@
         </div>
       </section>
 
+      <section class="financial-company-profile" id="financial-company-profile" aria-label="公司画像" hidden></section>
+
       <section class="summary-grid" id="financial-summary" aria-label="核心指标">
         <div class="summary-item"><span>营收</span><strong>--</strong></div>
         <div class="summary-item"><span>净利润</span><strong>--</strong></div>
@@ -50,7 +52,6 @@
       </section>
 
       <section class="status-line" id="financial-status" role="status"></section>
-      <section class="financial-method" id="financial-method" aria-label="数据口径"></section>
       <section class="financial-ai-panel" id="financial-ai-panel" aria-label="大模型分析" hidden></section>
       <section class="financial-charts" id="financial-charts" aria-label="财务图表"></section>
       <div id="financial-table"></div>

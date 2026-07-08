@@ -16,10 +16,10 @@ const RESEARCH_DIRECTION_FRAMEWORK = [
   },
   {
     id: "professional-data",
-    name: "专业资料入口",
-    question: "从财报、调研、交流、投研资料看，哪些行业处于景气上行，哪些行业到拐点，哪些行业景气度爆满。",
+    name: "专业数据入口",
+    question: "从财报、调研、交流、投研、券商个股/行业数据、交易所公告和行业数据库看，哪些行业处于景气上行、拐点或爆满。",
     positiveSignals: ["营收/利润加速", "订单/合同负债增长", "供不应求", "价格上行", "库存去化", "资本开支扩张"],
-    sourceHints: ["财报", "业绩说明会", "投资者关系活动记录", "券商研报", "行业协会数据"]
+    sourceHints: ["财报", "业绩说明会", "投资者关系活动记录", "券商研报", "券商个股/行业数据", "行业协会数据", "交易所公告"]
   },
   {
     id: "policy-news",
@@ -34,6 +34,30 @@ function researchAnalysisResponseSchema() {
   const stringArray = {
     type: "array",
     items: { type: "string" }
+  };
+  const criteriaScores = {
+    type: "object",
+    additionalProperties: false,
+    required: ["industryHeat", "earningsGrowth", "growthDurability", "valuation", "supplyDemand"],
+    properties: {
+      industryHeat: { type: "number" },
+      earningsGrowth: { type: "number" },
+      growthDurability: { type: "number" },
+      valuation: { type: "number" },
+      supplyDemand: { type: "number" }
+    }
+  };
+  const criteriaEvidence = {
+    type: "object",
+    additionalProperties: false,
+    required: ["industryHeat", "earningsGrowth", "growthDurability", "valuation", "supplyDemand"],
+    properties: {
+      industryHeat: stringArray,
+      earningsGrowth: stringArray,
+      growthDurability: stringArray,
+      valuation: stringArray,
+      supplyDemand: stringArray
+    }
   };
   return {
     type: "object",
@@ -75,14 +99,40 @@ function researchAnalysisResponseSchema() {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["name", "symbol", "market", "industry", "score", "logic", "evidence", "risks", "sourceUrls"],
+          required: [
+            "name",
+            "symbol",
+            "market",
+            "industry",
+            "score",
+            "recommendationLevel",
+            "logic",
+            "criteriaScores",
+            "criteriaEvidence",
+            "valuationView",
+            "growthView",
+            "supplyDemandView",
+            "evidenceLevel",
+            "missingEvidence",
+            "evidence",
+            "risks",
+            "sourceUrls"
+          ],
           properties: {
             name: { type: "string" },
             symbol: { type: "string" },
             market: { type: "string" },
             industry: { type: "string" },
             score: { type: "number" },
+            recommendationLevel: { type: "string" },
             logic: { type: "string" },
+            criteriaScores,
+            criteriaEvidence,
+            valuationView: { type: "string" },
+            growthView: { type: "string" },
+            supplyDemandView: { type: "string" },
+            evidenceLevel: { type: "string" },
+            missingEvidence: stringArray,
             evidence: stringArray,
             risks: stringArray,
             sourceUrls: stringArray
@@ -94,6 +144,94 @@ function researchAnalysisResponseSchema() {
       risks: stringArray,
       watchItems: stringArray,
       disclaimer: { type: "string" }
+    }
+  };
+}
+
+function researchPlanResponseSchema() {
+  const stringArray = {
+    type: "array",
+    items: { type: "string" }
+  };
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "summary",
+      "researchGoal",
+      "searchTopics",
+      "sourcePlan",
+      "validationChecklist",
+      "risks",
+      "userConfirmationQuestion"
+    ],
+    properties: {
+      summary: { type: "string" },
+      researchGoal: { type: "string" },
+      searchTopics: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["name", "rationale", "queries", "expectedEvidence", "priority"],
+          properties: {
+            name: { type: "string" },
+            rationale: { type: "string" },
+            queries: stringArray,
+            expectedEvidence: stringArray,
+            priority: { type: "string" }
+          }
+        }
+      },
+      sourcePlan: stringArray,
+      validationChecklist: stringArray,
+      risks: stringArray,
+      userConfirmationQuestion: { type: "string" }
+    }
+  };
+}
+
+function researchVerificationResponseSchema() {
+  const stringArray = {
+    type: "array",
+    items: { type: "string" }
+  };
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "status",
+      "summary",
+      "coverage",
+      "missingQueries",
+      "evidenceQuality",
+      "issues",
+      "recommendation"
+    ],
+    properties: {
+      status: {
+        type: "string",
+        enum: ["pass", "needs_more_research", "insufficient"]
+      },
+      summary: { type: "string" },
+      coverage: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["direction", "status", "evidence", "gaps"],
+          properties: {
+            direction: { type: "string" },
+            status: { type: "string" },
+            evidence: stringArray,
+            gaps: stringArray
+          }
+        }
+      },
+      missingQueries: stringArray,
+      evidenceQuality: stringArray,
+      issues: stringArray,
+      recommendation: { type: "string" }
     }
   };
 }
@@ -111,6 +249,8 @@ function buildResearchAnalysisContext(input, sources, searches) {
       url: source.url || "",
       status: source.status || "unknown",
       reason: source.reason || "",
+      freshnessStatus: source.freshnessStatus || "",
+      freshnessNote: source.freshnessNote || "",
       impactScore: source.impactScore == null ? null : source.impactScore,
       impactReasons: Array.isArray(source.impactReasons) ? source.impactReasons : [],
       charCount: source.charCount || 0,
@@ -119,17 +259,31 @@ function buildResearchAnalysisContext(input, sources, searches) {
   }
   return {
     generatedAt: new Date().toISOString(),
-    task: "汇总专业研报/公告/行业资料，找出当前景气行业和相关标的",
+    task: "汇总公告、财报、券商数据、行业数据、政策新闻和研报等多源资料，找出当前景气行业和相关标的",
     focus: input.focus || "",
     autoDiscover: Boolean(input.autoDiscover),
+    lookbackDays: input.lookbackDays || null,
+    timeWindow: input.timeWindow || null,
     discoveryMethod: input.autoDiscover
-      ? "系统自动搜索近期高影响力专业资料；影响力分是来源权威、研报特征、近期性、搜索排序和主题命中度的代理分，不是公开阅读量。"
+      ? "系统自动搜索近期高影响力多源资料；影响力分是来源权威、专业/数据特征、近期性、搜索排序和主题命中度的代理分，不是公开阅读量。"
       : "用户输入资料为主，关键词搜索摘要为补充线索。",
+    plan: input.plan || null,
     investigationFramework: RESEARCH_DIRECTION_FRAMEWORK,
+    targetSelectionCard: [
+      "推荐标的不是买入建议，而是后续重点研究候选。",
+      "推荐标的应尽量同时满足：所处行业景气、业绩涨幅大、预计增长可持续、价值相对低估、产品供不应求或卖方市场。",
+      "必须拆开判断五项：industryHeat、earningsGrowth、growthDurability、valuation、supplyDemand，分别给 0-100 分和证据。",
+      "价值低估需要估值或财务证据，例如 PE/PB/PS/EV/EBITDA/PEG、历史估值分位、同业比较、现金流收益率、利润与市值匹配度；没有估值证据则 valuation 必须偏低并写入 missingEvidence。",
+      "供不应求需要明确证据，例如供给偏紧、产能满载、交付周期拉长、排产饱满、库存紧张、产品涨价、配额供应、订单超过产能。仅有需求增加/需求改善不能等同供不应求，只能作为较弱供需线索。",
+      "增长可持续需要后续订单、合同负债、产能扩张、新品放量、价格趋势、行业周期、客户扩展或管理层指引等证据；只有单期业绩暴增必须降级。",
+      "如果某个标的缺少任一关键证据，不要强行推荐为高确定性；应降低 score/recommendationLevel，并在 missingEvidence 写清需要补查什么。"
+    ],
     sourceRules: [
-      "公司公告、交易所/SEC、公司 IR、行业协会、政府统计、券商/投行研报和可信财经媒体优先。",
-      "调研方向参考三条主线：生活/产品入口看新业态、新产品、新应用和市场拓展；专业资料入口看财报、调研、交流和投研资料中的景气上行、拐点和爆满；新闻/政策入口看政策扶持、产业建设和公司发展。",
+      "可用来源包括但不限于：公司公告/财报/IR、交易所/SEC/巨潮、东方财富/同花顺/雪球等个股与估值数据、行业协会/政府统计、券商/投行研报、可信财经媒体、政策原文、招投标和项目建设信息。",
+      "调研方向参考三条主线：生活/产品入口看新业态、新产品、新应用和市场拓展；专业数据入口看财报、调研、交流、投研、券商个股/行业数据和行业数据库中的景气上行、拐点和爆满；新闻/政策入口看政策扶持、产业建设和公司发展。",
       "优秀标的需要尽量同时满足：持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且存在供不应求或卖方市场迹象。",
+      "如果 autoDiscover 为 true，必须优先围绕 timeWindow 内的近期资料归纳，过时资料只能作为背景。",
+      "source.freshnessStatus=background 的资料不得单独支撑当前景气、供不应求、估值低估或推荐候选结论；必须用 current 资料补证。",
       "impactScore 只是资料优先级代理分，不代表真实阅读数、买方覆盖度或结论可信度。",
       "搜索摘要只能作为线索；没有正文或多源印证时必须降级为待验证。",
       "不得补充未出现在输入资料中的事实、标的或数字。"
@@ -149,6 +303,8 @@ module.exports = {
   ...extraction,
   RESEARCH_DIRECTION_FRAMEWORK,
   researchAnalysisResponseSchema,
+  researchPlanResponseSchema,
+  researchVerificationResponseSchema,
   ...discovery,
   buildResearchAnalysisContext
 };

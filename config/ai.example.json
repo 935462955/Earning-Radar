@@ -3,8 +3,12 @@
   "codex": {
     "command": "codex",
     "model": "",
-    "timeoutMs": 180000,
-    "sandbox": "read-only"
+    "timeoutMs": 3600000,
+    "sandbox": "read-only",
+    "reasoningEffort": "xhigh",
+    "serviceTier": "fast",
+    "fastMode": true,
+    "configOverrides": {}
   },
   "openai": {
     "apiKey": "",

@@ -31,7 +31,8 @@ const {
   fetchUsMacroPolicySupplement,
   fetchChinaMacroPolicySupplement,
   industrySearchQueries,
-  fetchIndustryWebSupplement
+  fetchIndustryWebSupplement,
+  fetchCompanyWebSupplement
 } = require("./externalWeb");
 
 const ANALYSIS_CONTEXT = readAnalysisContextConfig();
@@ -183,7 +184,14 @@ async function supplementExternalAnalysisContext(financials, profile, baseExtern
     needsWebSupplement(external.industryView) && structuredIndustrySupplement?.status !== "ok"
       ? fetchIndustryWebSupplement(financials, profile, force)
       : Promise.resolve(null);
-  const [macroSupplement, industrySupplement] = await Promise.all([macroPromise, industryWebPromise]);
+  const companyWebPromise = needsWebSupplement(external.companyOverride)
+    ? fetchCompanyWebSupplement(financials, profile, force)
+    : Promise.resolve(null);
+  const [macroSupplement, industrySupplement, companySupplement] = await Promise.all([
+    macroPromise,
+    industryWebPromise,
+    companyWebPromise
+  ]);
   const industryContext =
     structuredIndustrySupplement?.status === "ok"
       ? {
@@ -194,25 +202,38 @@ async function supplementExternalAnalysisContext(financials, profile, baseExtern
         }
       : industrySupplement?.status === "ok"
         ? { ...external.industryView, ...industrySupplement, baseContext: external.industryView }
-        : external.industryView;
+        : industrySupplement?.status === "partial" && industrySupplement.webResults?.length
+          ? { ...external.industryView, ...industrySupplement, baseContext: external.industryView }
+          : external.industryView;
+  const companyContext =
+    companySupplement && (companySupplement.status === "ok" || companySupplement.webResults?.length)
+      ? { ...external.companyOverride, ...companySupplement, baseContext: external.companyOverride }
+      : external.companyOverride;
+  const hasSupplement =
+    macroSupplement ||
+    industrySupplement ||
+    companySupplement ||
+    structuredIndustrySupplement?.status === "ok";
   return {
     ...external,
-    source: (macroSupplement || industrySupplement || structuredIndustrySupplement?.status === "ok")
+    source: hasSupplement
       ? "local analysis context config + public web/东方财富结构化补充"
       : external.source,
     generatedAt: new Date().toISOString(),
-    macroPolicy: macroSupplement?.status === "ok"
+    macroPolicy: macroSupplement && (macroSupplement.status === "ok" || macroSupplement.webResults?.length)
       ? { ...external.macroPolicy, ...macroSupplement, baseContext: external.macroPolicy }
       : external.macroPolicy,
     industryView: industryContext,
+    companyOverride: companyContext,
     webSupplement: {
       generatedAt: new Date().toISOString(),
       macroPolicy: macroSupplement,
       industryView: industrySupplement,
-      structuredIndustryView: structuredIndustrySupplement
+      structuredIndustryView: structuredIndustrySupplement,
+      companyOverride: companySupplement
     },
     missingContextPolicy:
-      "若 macroPolicy 或 industryView 来自 public web supplement 或东方财富结构化补充，可以作为联网补充证据；若仍为 partial，必须说明缺少实时原始数据，不能编造。companyOverride 为空时不能凭空判断公司竞争格局。"
+      "若 macroPolicy、industryView 或 companyOverride 来自 public web supplement、网页/PDF 正文摘要或东方财富结构化补充，可以作为联网补充证据；documents 正文强于 webResults 搜索摘要。若只有搜索摘要，必须标为待验证线索；若仍无资料，必须说明缺少实时原始数据，不能编造。"
   };
 }
 
@@ -291,6 +312,7 @@ module.exports = {
   fetchChinaMacroPolicySupplement,
   industrySearchQueries,
   fetchIndustryWebSupplement,
+  fetchCompanyWebSupplement,
   supplementExternalAnalysisContext,
   getFinancialCompanyContext,
   externalAnalysisContext

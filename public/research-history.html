@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>调研历史</title>
+    <link rel="stylesheet" href="/styles.css?v=20260707a" />
+    <script type="module" src="/app.js?v=20260707a"></script>
+  </head>
+  <body data-page="research-history" data-market="cn">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark">ER</span>
+        <span>财报雷达</span>
+      </a>
+      <nav class="nav-tabs" aria-label="主导航">
+        <a href="/">美股排名</a>
+        <a href="/calendar.html">美股日历</a>
+        <a href="/ashare.html">A股排名</a>
+        <a href="/ashare-calendar.html">A股日历</a>
+        <a href="/research.html">调研雷达</a>
+        <a class="active" href="/research-history.html">调研历史</a>
+      </nav>
+    </header>
+
+    <main class="shell">
+      <section class="toolbar">
+        <div>
+          <h1>调研历史</h1>
+          <p id="research-history-subtitle">读取过往研究任务</p>
+        </div>
+        <div class="actions">
+          <a class="secondary-button" href="/research.html">返回调研雷达</a>
+          <button class="primary-button" id="refresh-research-history" type="button">刷新列表</button>
+        </div>
+      </section>
+
+      <section class="status-line" id="research-history-status" role="status"></section>
+      <section class="research-history-list" id="research-history-list" aria-label="过往研究任务">
+        <div class="empty-cell">正在读取历史任务...</div>
+      </section>
+    </main>
+  </body>
+</html>

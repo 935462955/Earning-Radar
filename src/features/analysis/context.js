@@ -36,6 +36,23 @@ function compactWebResultForAnalysis(result = {}) {
   };
 }
 
+function compactWebDocumentForAnalysis(doc = {}) {
+  return {
+    type: doc.type || "",
+    title: compactAnalysisText(doc.title || doc.searchTitle, 180),
+    url: doc.url || "",
+    status: doc.status || "",
+    sourceKind: doc.sourceKind || "",
+    reason: compactAnalysisText(doc.reason, 180),
+    query: compactAnalysisText(doc.query, 140),
+    snippet: compactAnalysisText(doc.snippet, 220),
+    charCount: doc.charCount || 0,
+    impactScore: doc.impactScore ?? null,
+    impactReasons: Array.isArray(doc.impactReasons) ? doc.impactReasons.slice(0, 4) : [],
+    textSample: compactAnalysisText(doc.textSample, 900)
+  };
+}
+
 function compactEvidencePackageForAnalysis(packagePayload = {}) {
   return {
     ...packagePayload,
@@ -71,7 +88,12 @@ function compactExternalContextSection(section = {}) {
     supplyConstraints: (Array.isArray(section.supplyConstraints) ? section.supplyConstraints : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
     risks: (Array.isArray(section.risks) ? section.risks : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
     notes: (Array.isArray(section.notes) ? section.notes : []).slice(0, 5).map((item) => compactAnalysisText(item, 220)),
-    webResults: (Array.isArray(section.webResults) ? section.webResults : []).slice(0, 4).map(compactWebResultForAnalysis)
+    webResults: (Array.isArray(section.webResults) ? section.webResults : []).slice(0, 5).map(compactWebResultForAnalysis),
+    documents: (Array.isArray(section.documents) ? section.documents : []).slice(0, 5).map(compactWebDocumentForAnalysis),
+    moatEvidence: (Array.isArray(section.moatEvidence) ? section.moatEvidence : []).slice(0, 3).map((item) => compactAnalysisText(item, 420)),
+    competitionEvidence: (Array.isArray(section.competitionEvidence) ? section.competitionEvidence : []).slice(0, 4).map((item) => compactAnalysisText(item, 240)),
+    pricingEvidence: (Array.isArray(section.pricingEvidence) ? section.pricingEvidence : []).slice(0, 4).map((item) => compactAnalysisText(item, 240)),
+    customerEvidence: (Array.isArray(section.customerEvidence) ? section.customerEvidence : []).slice(0, 4).map((item) => compactAnalysisText(item, 240))
   };
 }
 
@@ -82,10 +104,12 @@ function compactExternalContextForAnalysis(externalContext = {}) {
     industryView: compactExternalContextSection(externalContext.industryView),
     companyOverride: compactExternalContextSection(externalContext.companyOverride),
     webSupplement: externalContext.webSupplement
-      ? {
+        ? {
           generatedAt: externalContext.webSupplement.generatedAt || "",
           macroPolicy: compactExternalContextSection(externalContext.webSupplement.macroPolicy),
-          industryView: compactExternalContextSection(externalContext.webSupplement.industryView)
+          industryView: compactExternalContextSection(externalContext.webSupplement.industryView),
+          companyOverride: compactExternalContextSection(externalContext.webSupplement.companyOverride),
+          structuredIndustryView: compactExternalContextSection(externalContext.webSupplement.structuredIndustryView)
         }
       : undefined
   };
@@ -167,8 +191,9 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
       "隐藏风险必须重点核对：收入增长与经营现金流是否背离、应收账款和存货是否异常扩张、合同负债/预收是否支撑需求、毛利率是否承压、客户集中/关联交易/诉讼担保/减值/流动性风险是否出现。",
       "现金流分析必须同时核对经营现金流、资本开支、自由现金流和期末现金余额；自由现金流为 null 时必须说明资本开支或经营现金流缺失。",
       "商业质量分析必须基于 company.profile、evidencePackage、externalContext.companyOverride、财务指标之间的交叉验证；没有证据时必须写无法判断。",
-      "当前经济、货币政策和行业景气天花板只能基于 externalContext.macroPolicy 与 externalContext.industryView；未提供时不能编造。",
-      "如果 externalContext.macroPolicy 或 industryView 的 status 为 partial，必须把结论表述为分析框架或待验证变量，不能表述为实时确定结论。",
+      "若结构化资料缺少市场份额、竞争对手、客户认证、专利、宏观或行业数据，必须先检查 externalContext.companyOverride、externalContext.webSupplement、externalContext.macroPolicy.documents 和 externalContext.industryView.documents；抓到网页/PDF正文时可作为外部证据，只有 webResults 搜索摘要时只能作为待验证线索。",
+      "当前经济、货币政策和行业景气天花板只能基于 externalContext.macroPolicy、externalContext.industryView 以及其 documents/webResults；未提供时不能编造。",
+      "如果 externalContext.macroPolicy、industryView 或 companyOverride 的 status 为 partial，但包含 documents/webResults，必须说明证据等级后再给出谨慎判断；完全没有联网或正文证据时才写无法判断。",
       "如果 evidencePackage.coverage 中某类资料为 missing、partial 或 failed，相关结论必须降级为证据不足，并在 dataQuality 或对应章节说明还缺什么。",
       "缺失值为 null 时必须说明无法判断，不能补全或猜测。",
       "A股 flow 指标如标注 single-quarter，表示已经从累计值差分为单季值；stock 指标为期末余额。",
