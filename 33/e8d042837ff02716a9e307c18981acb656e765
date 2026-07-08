@@ -1,0 +1,37 @@
+public/financials.html
+  s_ed3640cfbe5bc9::t_21381510db742b 54-55
+public/js/pages/financials/leaderValidation.js
+  s_ed3640cfbe5bc9::t_a9faa9f2d247fb 1-86
+public/js/pages/financials/page.js
+  s_ed3640cfbe5bc9::t_58539cabaf12e3 8,35
+public/js/pages/research/page.js
+  s_ed3640cfbe5bc9::t_f1cb45a5c6e0b0 41-50,99-148,187-192,205-211,239,507
+src/features/analysis/providers.js
+  s_ed3640cfbe5bc9::t_c454b8008c9dfb 263-264,311,316,380-381,430,490,537,542
+src/features/financials/leaderValidation.js
+  s_ed3640cfbe5bc9::t_d14e50bfac9ad3 1-389
+src/features/financials/service.js
+  s_ed3640cfbe5bc9::t_e2c6aa54436104 21,40-47,54,99,111,211
+src/features/research/jobs.js
+  s_ed3640cfbe5bc9::t_6fd9a459476cdb 364-372,408-410,422-424,485-508,591-593,600,724-725
+src/features/research/sources.js
+  s_ed3640cfbe5bc9::t_c2f225dc9b4779 62-92,115-128,134-137,160,180,326-328,332-333,343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "33e8d042837ff02716a9e307c18981acb656e765",
+  "prompts": {},
+  "sessions": {
+    "s_ed3640cfbe5bc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ed19d-596c-7d42-b652-bbaadd6aaa87",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
