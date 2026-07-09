@@ -13,6 +13,22 @@ function renderFinancialAi(payload) {
   renderFinancialAiPanel(payload, { onRerun: loadFinancialAiAnalysis });
 }
 
+function applyAiLeaderValidation(payload) {
+  const validation = payload?.analysis?.leaderValidation;
+  if (!validation || !state.financialPayload) return;
+  const rounds = Array.isArray(payload.gapRounds) ? payload.gapRounds.length : 0;
+  state.financialPayload = {
+    ...state.financialPayload,
+    leaderValidation: {
+      ...validation,
+      framework: "AI补证后七项验证",
+      latestPeriod: payload.latestPeriod || state.financialPayload.leaderValidation?.latestPeriod || "",
+      sourceLabel: `${payload.provider === "codex" ? "Codex" : payload.provider === "openai" ? "OpenAI" : "AI"} · ${payload.cache === "hit" ? "缓存" : "新分析"} · ${rounds} 轮补证`
+    }
+  };
+  renderFinancialLeaderValidation(state.financialPayload);
+}
+
 function renderFinancials(payload) {
   const points = financialDisplayPoints(payload);
   const name = payload.name || financialPageParams().name || payload.symbol;
@@ -59,6 +75,7 @@ async function loadFinancialAiAnalysis(force = false, options = {}) {
     );
     if (options.cacheOnly && payload.status === "missing") return;
     state.financialAiAnalysis = payload;
+    if (payload.status === "ok") applyAiLeaderValidation(payload);
     renderFinancialAi(payload);
   } catch (error) {
     if (!options.cacheOnly) renderFinancialAi({ status: "error", message: error.message });

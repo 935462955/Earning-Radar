@@ -115,6 +115,38 @@ function compactExternalContextForAnalysis(externalContext = {}) {
   };
 }
 
+function compactLeaderValidationForAnalysis(validation = {}) {
+  if (!validation || typeof validation !== "object") return null;
+  return {
+    version: validation.version || null,
+    framework: compactAnalysisText(validation.framework, 160),
+    latestPeriod: compactAnalysisText(validation.latestPeriod, 80),
+    score: validation.score ?? null,
+    level: compactAnalysisText(validation.level, 120),
+    summary: compactAnalysisText(validation.summary, 520),
+    checks: (Array.isArray(validation.checks) ? validation.checks : []).map((item) => ({
+      key: compactAnalysisText(item.key, 80),
+      label: compactAnalysisText(item.label, 120),
+      status: compactAnalysisText(item.status, 120),
+      score: item.score ?? null,
+      summary: compactAnalysisText(item.summary, 360),
+      evidence: (Array.isArray(item.evidence) ? item.evidence : []).slice(0, 6).map((entry) => compactAnalysisText(entry, 240)),
+      missingEvidence: (Array.isArray(item.missingEvidence) ? item.missingEvidence : [])
+        .slice(0, 6)
+        .map((entry) => compactAnalysisText(entry, 240)),
+      risks: (Array.isArray(item.risks) ? item.risks : []).slice(0, 6).map((entry) => compactAnalysisText(entry, 240))
+    })),
+    killSwitches: (Array.isArray(validation.killSwitches) ? validation.killSwitches : []).slice(0, 8).map((entry) => compactAnalysisText(entry, 240)),
+    redFlags: (Array.isArray(validation.redFlags) ? validation.redFlags : []).slice(0, 8).map((entry) => compactAnalysisText(entry, 240)),
+    missingEvidence: (Array.isArray(validation.missingEvidence) ? validation.missingEvidence : [])
+      .slice(0, 18)
+      .map((entry) => compactAnalysisText(entry, 240)),
+    evidence: (Array.isArray(validation.evidence) ? validation.evidence : []).slice(0, 18).map((entry) => compactAnalysisText(entry, 240)),
+    watchItems: (Array.isArray(validation.watchItems) ? validation.watchItems : []).slice(0, 8).map((entry) => compactAnalysisText(entry, 240)),
+    methodology: compactAnalysisText(validation.methodology, 520)
+  };
+}
+
 function stableAnalysisInputForHash(value) {
   if (Array.isArray(value)) return value.map(stableAnalysisInputForHash);
   if (!value || typeof value !== "object") return value;
@@ -200,6 +232,11 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
       "美股季度数据只包含 SEC companyfacts 明确季度 frame 的事实。"
     ],
     externalContext: compactExternalContextForAnalysis(extras.externalContext || {}),
+    leaderValidation: compactLeaderValidationForAnalysis(financials.leaderValidation || extras.leaderValidation || {}),
+    gapReview: extras.gapReview || null,
+    gapSupplements: (Array.isArray(extras.gapSupplements) ? extras.gapSupplements : [])
+      .slice(0, 3)
+      .map((section) => compactExternalContextSection(section)),
     evidencePackage: compactEvidencePackageForAnalysis(extras.evidencePackage || {}),
     metrics: LLM_ANALYSIS_METRIC_KEYS.map((key) => metricSnapshotForAnalysis(points, key, financials, metricMap)),
     periods: periodRows,
@@ -217,6 +254,50 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
 }
 
 function financialAnalysisResponseSchema() {
+  const stringArray = { type: "array", items: { type: "string" } };
+  const leaderValidationCheck = {
+    type: "object",
+    additionalProperties: false,
+    required: ["key", "label", "status", "score", "summary", "evidence", "missingEvidence", "risks"],
+    properties: {
+      key: { type: "string" },
+      label: { type: "string" },
+      status: { type: "string" },
+      score: { type: "number" },
+      summary: { type: "string" },
+      evidence: stringArray,
+      missingEvidence: stringArray,
+      risks: stringArray
+    }
+  };
+  const leaderValidation = {
+    type: "object",
+    additionalProperties: false,
+    required: ["score", "level", "summary", "checks", "redFlags", "missingEvidence"],
+    properties: {
+      score: { type: "number" },
+      level: { type: "string" },
+      summary: { type: "string" },
+      checks: {
+        type: "array",
+        items: leaderValidationCheck
+      },
+      redFlags: stringArray,
+      missingEvidence: stringArray
+    }
+  };
+  const gapReview = {
+    type: "object",
+    additionalProperties: false,
+    required: ["status", "summary", "filledGaps", "remainingGaps", "nextQueries"],
+    properties: {
+      status: { type: "string" },
+      summary: { type: "string" },
+      filledGaps: stringArray,
+      remainingGaps: stringArray,
+      nextQueries: stringArray
+    }
+  };
   return {
     type: "object",
     additionalProperties: false,
@@ -233,6 +314,8 @@ function financialAnalysisResponseSchema() {
       "macroPolicy",
       "industryCeiling",
       "growthCertainty",
+      "leaderValidation",
+      "gapReview",
       "risks",
       "watchItems",
       "dataQuality",
@@ -241,19 +324,21 @@ function financialAnalysisResponseSchema() {
     properties: {
       summary: { type: "string" },
       overall: { type: "string" },
-      growth: { type: "array", items: { type: "string" } },
-      profitability: { type: "array", items: { type: "string" } },
-      cashFlow: { type: "array", items: { type: "string" } },
-      balanceSheet: { type: "array", items: { type: "string" } },
-      productMoat: { type: "array", items: { type: "string" } },
-      pricingPower: { type: "array", items: { type: "string" } },
-      durability: { type: "array", items: { type: "string" } },
-      macroPolicy: { type: "array", items: { type: "string" } },
-      industryCeiling: { type: "array", items: { type: "string" } },
-      growthCertainty: { type: "array", items: { type: "string" } },
-      risks: { type: "array", items: { type: "string" } },
-      watchItems: { type: "array", items: { type: "string" } },
-      dataQuality: { type: "array", items: { type: "string" } },
+      growth: stringArray,
+      profitability: stringArray,
+      cashFlow: stringArray,
+      balanceSheet: stringArray,
+      productMoat: stringArray,
+      pricingPower: stringArray,
+      durability: stringArray,
+      macroPolicy: stringArray,
+      industryCeiling: stringArray,
+      growthCertainty: stringArray,
+      leaderValidation,
+      gapReview,
+      risks: stringArray,
+      watchItems: stringArray,
+      dataQuality: stringArray,
       disclaimer: { type: "string" }
     }
   };
@@ -266,6 +351,7 @@ module.exports = {
   compactEvidencePackageForAnalysis,
   compactExternalContextSection,
   compactExternalContextForAnalysis,
+  compactLeaderValidationForAnalysis,
   stableAnalysisInputForHash,
   hasMeaningfulContext,
   buildFinancialAnalysisContext,

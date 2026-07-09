@@ -42,6 +42,50 @@ function renderEvidenceCoverage(evidencePackage) {
   </div>`;
 }
 
+function renderGapReview(payload = {}) {
+  const review = payload.gapReview || payload.analysis?.gapReview;
+  const rounds = Array.isArray(payload.gapRounds) ? payload.gapRounds : [];
+  if (!review && !rounds.length) return "";
+  return `<div class="ai-gap-review">
+    <div class="ai-gap-review-head">
+      <div>
+        <h3>AI 缺口复核与补证</h3>
+        <p>${escapeHtml(review?.summary || (rounds.length ? `已执行 ${rounds.length} 轮补证。` : "暂无补证复核。"))}</p>
+      </div>
+      <span>${escapeHtml(review?.status || (rounds.length ? "supplemented" : "none"))}</span>
+    </div>
+    ${
+      rounds.length
+        ? `<div class="ai-gap-rounds">
+          ${rounds
+            .map(
+              (round) => `<div class="ai-gap-round">
+                <strong>第 ${escapeHtml(round.round || "")} 轮 · ${escapeHtml(round.supplementStatus || round.status || "")}</strong>
+                <p>${escapeHtml(round.summary || "")}</p>
+                <small>查询 ${escapeHtml((round.queries || []).length)} 条 · 结果 ${escapeHtml(round.resultCount || 0)} 条 · 正文 ${escapeHtml(round.fetchedDocumentCount || 0)} 个</small>
+              </div>`
+            )
+            .join("")}
+        </div>`
+        : ""
+    }
+    <div class="ai-gap-columns">
+      <div>
+        <h4>已补证</h4>
+        ${renderListHtml(review?.filledGaps || [])}
+      </div>
+      <div>
+        <h4>仍缺</h4>
+        ${renderListHtml(review?.remainingGaps || [])}
+      </div>
+      <div>
+        <h4>下一轮查询</h4>
+        ${renderListHtml(review?.nextQueries || [])}
+      </div>
+    </div>
+  </div>`;
+}
+
 function bindRerunButton(onRerun) {
   $("#rerun-financial-ai")?.addEventListener("click", () => onRerun?.(true));
 }
@@ -115,6 +159,7 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
     </div>
     <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
     <div class="ai-overall">${escapeHtml(analysis.overall || "")}</div>
+    ${renderGapReview(payload)}
     ${renderEvidenceCoverage(payload.evidencePackage)}
     <div class="ai-analysis-grid">
       ${renderFinancialAiSection("增长", analysis.growth)}

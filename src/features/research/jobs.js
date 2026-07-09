@@ -8,6 +8,7 @@ const {
 const { CACHE_DIR } = require("../../config/runtime");
 const { mapLimit } = require("../../core/async");
 const { hashKey, readJson, readCache, writeCache } = require("../../core/cache");
+const { sendDesktopNotification } = require("../../core/notify");
 const { stableAnalysisInputForHash } = require("../analysis/context");
 const {
   ANALYSIS_PROVIDER,
@@ -33,7 +34,7 @@ const {
 const RESEARCH_JOB_MAX_EVENTS = 80;
 const RESEARCH_PLAN_QUERY_LIMIT = 12;
 const RESEARCH_VERIFICATION_QUERY_LIMIT = envInteger(process.env.RESEARCH_VERIFICATION_QUERY_LIMIT, 10, 1, 20);
-const RESEARCH_VERIFICATION_MAX_ROUNDS = envInteger(process.env.RESEARCH_VERIFICATION_MAX_ROUNDS, 5, 0, 8);
+const RESEARCH_VERIFICATION_MAX_ROUNDS_DEFAULT = envInteger(process.env.RESEARCH_VERIFICATION_MAX_ROUNDS, 5, 0, 20);
 const RESEARCH_FORCED_GAP_QUERY_LIMIT = envInteger(process.env.RESEARCH_FORCED_GAP_QUERY_LIMIT, 10, 1, 20);
 
 const RESEARCH_JOBS = new Map();
@@ -42,6 +43,10 @@ function envInteger(value, fallback, min, max) {
   const parsed = Number.parseInt(value, 10);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.max(min, Math.min(max, parsed));
+}
+
+function normalizeResearchVerificationMaxRounds(value) {
+  return envInteger(value, RESEARCH_VERIFICATION_MAX_ROUNDS_DEFAULT, 0, 20);
 }
 
 function researchJobId() {
@@ -178,6 +183,72 @@ function researchJobSummary(job) {
   };
 }
 
+function researchVerificationStatusLabel(status = "") {
+  return (
+    {
+      pass: "验证通过",
+      needs_more_research: "仍需补证",
+      insufficient: "证据不足"
+    }[status] || status || "未验证"
+  );
+}
+
+function researchJobNotificationTitle(job) {
+  const result = job?.result || {};
+  const input = job?.input || {};
+  return (
+    input.focus ||
+    result.focus ||
+    (input.autoDiscover || result.autoDiscover ? "自动发现资料" : "综合资料")
+  );
+}
+
+function researchJobNotificationMessage(job) {
+  const analysis = job?.result?.analysis || {};
+  const hotIndustryCount = Array.isArray(analysis.hotIndustries) ? analysis.hotIndustries.length : 0;
+  const targetCount = Array.isArray(analysis.targets) ? analysis.targets.length : 0;
+  const verification = job?.verification || job?.result?.verification || {};
+  if (job.status === "ok") {
+    return `完成：${hotIndustryCount} 个景气行业，${targetCount} 个候选标的；${researchVerificationStatusLabel(
+      verification.status
+    )}。`;
+  }
+  if (job.status === "disabled") {
+    return `任务未执行：${job.message || "AI 分析未启用"}`;
+  }
+  return `任务失败：${job.message || "请打开调研雷达查看详情"}`;
+}
+
+async function notifyResearchJobTerminalState(job) {
+  if (!["ok", "error", "disabled"].includes(job?.status)) return;
+  if (job.notification?.notifiedForStatus === job.status) return;
+
+  const notificationTitle =
+    job.status === "ok" ? "调研任务完成" : job.status === "disabled" ? "调研任务未启用" : "调研任务失败";
+  const notificationResult = await sendDesktopNotification({
+    title: "财报雷达",
+    subtitle: notificationTitle,
+    message: `${researchJobNotificationTitle(job)}：${researchJobNotificationMessage(job)}`
+  });
+  updateResearchJob(
+    job,
+    {
+      notification: {
+        notifiedForStatus: job.status,
+        at: new Date().toISOString(),
+        sent: Boolean(notificationResult.sent),
+        reason: notificationResult.reason || ""
+      }
+    },
+    notificationResult.sent ? "已发送 Mac 通知" : ""
+  );
+}
+
+async function finishResearchJob(job, patch = {}, message = "") {
+  updateResearchJob(job, patch, message);
+  await notifyResearchJobTerminalState(job);
+}
+
 async function listResearchJobs(options = {}) {
   const limit = Math.max(1, Math.min(Number.parseInt(options.limit, 10) || 100, 500));
   let names = [];
@@ -220,6 +291,9 @@ function normalizeResearchJobInput(input = {}) {
   const text = String(input.text || input.manualText || "").trim();
   const focus = String(input.focus || input.keywords || "").trim();
   const lookbackDays = normalizeResearchLookbackDays(input.lookbackDays ?? input.timeRangeDays ?? input.days);
+  const verificationMaxRounds = normalizeResearchVerificationMaxRounds(
+    input.verificationMaxRounds ?? input.maxVerificationRounds ?? input.reviewLoopLimit
+  );
   const timeWindow = researchTimeWindow({ lookbackDays });
   const requestedAutoDiscover =
     input.autoDiscover === true ||
@@ -233,6 +307,7 @@ function normalizeResearchJobInput(input = {}) {
     focus,
     autoDiscover,
     lookbackDays,
+    verificationMaxRounds,
     timeWindow
   };
 }
@@ -516,11 +591,11 @@ function forcedResearchGapQueries(job, result = {}, verification = null, usedQue
     .filter((query) => !usedQueryKeys.has(researchQueryKey(query)));
 }
 
-function downgradePassWithForcedGaps(job, result = {}, verification = null) {
+function enforceResearchVerificationGaps(job, result = {}, verification = null, usedQueryKeys = new Set()) {
   if (verification?.status !== "pass") return verification;
   const labels = researchGapLabels(researchGapFlags(result, verification));
   if (!labels.length) return verification;
-  const missingQueries = forcedResearchGapQueries(job, result, verification, new Set());
+  const missingQueries = forcedResearchGapQueries(job, result, verification, usedQueryKeys);
   return {
     ...verification,
     status: "needs_more_research",
@@ -549,7 +624,7 @@ function mergeResearchMaterials(baseMaterials, extraMaterials) {
   };
 }
 
-function finalResearchVerificationMessage(verification, supplementRounds, stopReason) {
+function finalResearchVerificationMessage(verification, supplementRounds, stopReason, roundLimit) {
   if (verification?.status === "pass") {
     return supplementRounds
       ? `完成：第 ${supplementRounds} 轮补搜后验证通过`
@@ -559,7 +634,7 @@ function finalResearchVerificationMessage(verification, supplementRounds, stopRe
     return "停止补搜：验证仍未通过，但质检没有给出新的可执行补搜查询";
   }
   if (stopReason === "round_limit") {
-    return `停止补搜：已达到 ${RESEARCH_VERIFICATION_MAX_ROUNDS} 轮补搜上限，仍有待验证事项`;
+    return `停止补搜：已达到 ${roundLimit} 轮补搜上限，仍有待验证事项`;
   }
   if (stopReason === "forced_gap") {
     return "停止补搜：系统强制质检仍发现证据缺口，结果按待验证返回";
@@ -853,6 +928,7 @@ async function runResearchPlanningJob(job) {
 
 async function runApprovedResearchJob(job) {
   try {
+    const verificationRoundLimit = normalizeResearchVerificationMaxRounds(job.input?.verificationMaxRounds);
     updateResearchJob(job, { status: "running", stage: "search" }, "按计划搜索和抓取资料");
     const plannedQueries = researchPlanQueries(job.plan);
     let materials = await collectResearchMaterials(job.input, job.force, {
@@ -870,7 +946,11 @@ async function runApprovedResearchJob(job) {
     updateResearchJob(job, { status: "running", stage: "analysis" }, "调用大模型汇总资料");
     let result = await runResearchAnalysisWithMaterials(job, materials, job.plan);
     if (result.status !== "ok") {
-      updateResearchJob(job, { status: result.status, stage: "analysis", result, message: result.message }, result.message || "分析未完成");
+      await finishResearchJob(
+        job,
+        { status: result.status, stage: "analysis", result, message: result.message },
+        result.message || "分析未完成"
+      );
       return;
     }
 
@@ -879,7 +959,7 @@ async function runApprovedResearchJob(job) {
       buildResearchVerificationContext(job, result, 0)
     );
     if (verificationProvider.disabled) {
-      updateResearchJob(
+      await finishResearchJob(
         job,
         {
           status: "disabled",
@@ -892,12 +972,18 @@ async function runApprovedResearchJob(job) {
       );
       return;
     }
-    let verification = verificationProvider.verification;
     const supplementRounds = [];
     const usedSupplementQueryKeys = new Set();
+    let verification = enforceResearchVerificationGaps(
+      job,
+      result,
+      verificationProvider.verification,
+      usedSupplementQueryKeys
+    );
     let supplementAttempt = 0;
     let stopReason = verification?.status === "pass" ? "pass" : verification?.status || "unknown";
-    while (supplementAttempt < RESEARCH_VERIFICATION_MAX_ROUNDS) {
+    while (supplementAttempt < verificationRoundLimit) {
+      verification = enforceResearchVerificationGaps(job, result, verification, usedSupplementQueryKeys);
       const explicitQueries = verificationMissingQueries(verification, usedSupplementQueryKeys);
       const forcedQueries = forcedResearchGapQueries(job, result, verification, usedSupplementQueryKeys);
       const missingQueries = normalizeResearchQueries(
@@ -922,7 +1008,7 @@ async function runApprovedResearchJob(job) {
       updateResearchJob(
         job,
         { status: "running", stage: "supplement", verification },
-        `第 ${supplementAttempt}/${RESEARCH_VERIFICATION_MAX_ROUNDS} 轮补搜：${missingQueries.length} 个查询${
+        `第 ${supplementAttempt}/${verificationRoundLimit} 轮补搜：${missingQueries.length} 个查询${
           forcedQueries.length ? "（含系统强制证据缺口）" : ""
         }`
       );
@@ -959,7 +1045,11 @@ async function runApprovedResearchJob(job) {
       );
       result = await runResearchAnalysisWithMaterials(job, materials, job.plan);
       if (result.status !== "ok") {
-        updateResearchJob(job, { status: result.status, stage: "analysis", result, message: result.message }, result.message || "补充分析未完成");
+        await finishResearchJob(
+          job,
+          { status: result.status, stage: "analysis", result, message: result.message },
+          result.message || "补充分析未完成"
+        );
         return;
       }
       updateResearchJob(
@@ -971,7 +1061,7 @@ async function runApprovedResearchJob(job) {
         buildResearchVerificationContext(job, result, supplementAttempt)
       );
       if (verificationProvider.disabled) {
-        updateResearchJob(
+        await finishResearchJob(
           job,
           {
             status: "disabled",
@@ -984,16 +1074,21 @@ async function runApprovedResearchJob(job) {
         );
         return;
       }
-      verification = verificationProvider.verification || verification;
+      verification = enforceResearchVerificationGaps(
+        job,
+        result,
+        verificationProvider.verification || verification,
+        usedSupplementQueryKeys
+      );
       stopReason = verification?.status === "pass" ? "pass" : "needs_more_research";
     }
-    if (verificationNeedsSupplement(verification) && supplementAttempt >= RESEARCH_VERIFICATION_MAX_ROUNDS) {
+    if (verificationNeedsSupplement(verification) && supplementAttempt >= verificationRoundLimit) {
       stopReason = "round_limit";
     }
-    const downgradedVerification = downgradePassWithForcedGaps(job, result, verification);
-    if (downgradedVerification?.status !== verification?.status && verification?.status === "pass") {
+    const enforcedVerification = enforceResearchVerificationGaps(job, result, verification, usedSupplementQueryKeys);
+    if (enforcedVerification?.status !== verification?.status && verification?.status === "pass") {
       stopReason = "forced_gap";
-      verification = downgradedVerification;
+      verification = enforcedVerification;
     }
 
     const cacheInput = {
@@ -1007,12 +1102,12 @@ async function runApprovedResearchJob(job) {
       plan: job.plan,
       verification,
       supplementRounds,
-      verificationRoundLimit: RESEARCH_VERIFICATION_MAX_ROUNDS,
+      verificationRoundLimit,
       verificationStopReason: stopReason,
       jobId: job.id
     };
     await writeCache(cacheName, finalPayload);
-    updateResearchJob(
+    await finishResearchJob(
       job,
       {
         status: "ok",
@@ -1021,10 +1116,14 @@ async function runApprovedResearchJob(job) {
         verification,
         cacheName
       },
-      finalResearchVerificationMessage(verification, supplementAttempt, stopReason)
+      finalResearchVerificationMessage(verification, supplementAttempt, stopReason, verificationRoundLimit)
     );
   } catch (error) {
-    updateResearchJob(job, { status: "error", stage: job.stage || "run", message: error.message }, `任务失败：${error.message}`);
+    await finishResearchJob(
+      job,
+      { status: "error", stage: job.stage || "run", message: error.message },
+      `任务失败：${error.message}`
+    );
   }
 }
 

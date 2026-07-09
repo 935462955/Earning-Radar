@@ -402,6 +402,96 @@ async function fetchCompanyWebSupplement(financials, profile = {}, force = false
   };
 }
 
+async function fetchTargetedWebSupplement(queries = [], financials = {}, profile = {}, force = false, options = {}) {
+  const cleanQueries = [...new Set((queries || []).map((query) => String(query || "").replace(/\s+/g, " ").trim()).filter(Boolean))]
+    .slice(0, options.queryLimit || 10);
+  if (!cleanQueries.length) {
+    return {
+      status: "missing",
+      source: "gap planner",
+      generatedAt: new Date().toISOString(),
+      key: "web:financial-gap-supplement",
+      summary: "没有新的补证查询。",
+      queries: [],
+      webResults: [],
+      documents: [],
+      failures: [],
+      notes: ["AI 缺口检查未生成可执行补搜。"]
+    };
+  }
+  const searches = await mapLimit(cleanQueries, 2, (query) => fetchWebSearchResults(query, force, options.resultsPerQuery || 5));
+  const { webResults: rawWebResults, failures } = dedupeWebResults(searches, options.resultLimit || 16);
+  const relevanceTerms = uniqueParts([
+    ...companyRelevanceTerms(financials, profile),
+    profile.industry,
+    profile.sector,
+    "PE",
+    "PB",
+    "PS",
+    "PEG",
+    "订单",
+    "供需",
+    "估值",
+    "增持",
+    "减持",
+    "机构",
+    "stock",
+    "earnings",
+    "valuation"
+  ]);
+  const webResults = filterRelevantWebResults(rawWebResults, relevanceTerms, options.fallbackLimit || 12).slice(0, options.resultLimit || 16);
+  const documents = await fetchWebDocumentsFromResults(webResults, force, {
+    limit: options.documentLimit || 6,
+    sourceKind: "财务分析缺口联网补证",
+    focusKeywords: [
+      ...relevanceTerms,
+      "市场份额",
+      "竞争格局",
+      "定价权",
+      "客户认证",
+      "合同负债",
+      "预收",
+      "库存",
+      "产能",
+      "满产",
+      "涨价",
+      "估值",
+      "PE",
+      "PB",
+      "PS",
+      "PEG",
+      "institutional",
+      "insider",
+      "backlog",
+      "pricing"
+    ]
+  });
+  const okDocs = documents.filter((doc) => doc.status === "ok" && doc.textSample);
+  return {
+    status: okDocs.length ? "ok" : webResults.length ? "partial" : "missing",
+    source: okDocs.length
+      ? "DuckDuckGo Lite public web search + fetched public webpages"
+      : webResults.length
+        ? "DuckDuckGo Lite public web search snippets"
+        : "DuckDuckGo Lite public web search",
+    generatedAt: new Date().toISOString(),
+    key: "web:financial-gap-supplement",
+    summary: okDocs.length
+      ? `针对 AI 证据缺口补搜 ${cleanQueries.length} 条查询，并抓取 ${okDocs.length} 个公开网页/PDF 正文摘要。`
+      : webResults.length
+        ? `针对 AI 证据缺口补搜 ${cleanQueries.length} 条查询，命中 ${webResults.length} 条摘要；未抓到足够正文时只能作为待验证线索。`
+        : `针对 AI 证据缺口补搜 ${cleanQueries.length} 条查询，但未获得可用公开结果。`,
+    queries: cleanQueries,
+    webResults,
+    documents,
+    failures,
+    notes: [
+      ...webEvidenceNotes(webResults, documents),
+      "本补证由 AI 缺口检查触发；documents 正文摘要证据强于 webResults 搜索摘要。",
+      "若仍缺估值、供需、管理层或机构证据，下一轮 AI 必须在 gapReview.remainingGaps 中明确保留。"
+    ]
+  };
+}
 
 module.exports = {
   US_MACRO_FRED_SERIES,
@@ -413,5 +503,6 @@ module.exports = {
   industrySearchQueries,
   companySearchQueries,
   fetchIndustryWebSupplement,
-  fetchCompanyWebSupplement
+  fetchCompanyWebSupplement,
+  fetchTargetedWebSupplement
 };

@@ -33,6 +33,7 @@ function researchInputFromRequest(body, searchParams) {
     text: body.text || searchParams.get("text") || "",
     focus: body.focus || searchParams.get("focus") || "",
     lookbackDays: body.lookbackDays || searchParams.get("lookbackDays") || "",
+    verificationMaxRounds: body.verificationMaxRounds || searchParams.get("verificationMaxRounds") || "",
     autoDiscover:
       body.autoDiscover === true ||
       body.autoDiscover === 1 ||

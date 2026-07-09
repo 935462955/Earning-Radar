@@ -280,6 +280,37 @@ function researchVerificationStatusText(status) {
   }[status] || status || "待验证";
 }
 
+function researchVerificationRoundLimit(payload = {}) {
+  const raw =
+    payload.verificationRoundLimit ??
+    payload.verificationMaxRounds ??
+    payload.input?.verificationMaxRounds ??
+    $("#research-verification-rounds")?.value;
+  const value = Number.parseInt(raw, 10);
+  if (!Number.isFinite(value)) return 5;
+  return Math.max(0, Math.min(20, value));
+}
+
+function researchVerificationStopReasonText(reason = "") {
+  return {
+    pass: "验证通过",
+    no_missing_queries: "没有新的可执行补搜查询",
+    round_limit: "达到循环上限",
+    forced_gap: "系统强制质检发现缺口",
+    needs_more_research: "仍需补充资料",
+    insufficient: "证据不足"
+  }[reason] || reason || "";
+}
+
+function renderResearchLoopSummary(payload = {}) {
+  const rounds = Array.isArray(payload.supplementRounds) ? payload.supplementRounds.length : 0;
+  const limit = researchVerificationRoundLimit(payload);
+  const stopReason = researchVerificationStopReasonText(payload.verificationStopReason);
+  return `<p class="ai-data-quality">Agent 循环：已补搜验证 ${rounds}/${limit} 轮${
+    stopReason ? `，停止原因：${escapeHtml(stopReason)}` : ""
+  }。</p>`;
+}
+
 function renderResearchProgress(events = []) {
   if (!Array.isArray(events) || !events.length) return "";
   return `<div class="research-agent-progress">
@@ -484,6 +515,7 @@ function renderResearchResult(payload) {
     </div>
     <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
     ${payload.discoveryNote ? `<p class="ai-data-quality">${escapeHtml(payload.discoveryNote)}</p>` : ""}
+    ${renderResearchLoopSummary(payload)}
     ${renderResearchProgress(payload.events || [])}
     ${payload.plan ? renderResearchPlan(payload.plan) : ""}
     ${renderResearchVerification(payload.verification)}
@@ -524,6 +556,7 @@ function researchInputPayload(autoDiscover = false) {
     text: $("#research-text")?.value || "",
     focus: $("#research-focus")?.value || "",
     lookbackDays: $("#research-lookback-days")?.value || "14",
+    verificationMaxRounds: $("#research-verification-rounds")?.value || "5",
     autoDiscover
   };
 }
@@ -569,8 +602,9 @@ function updateResearchStatusFromJob(job) {
     const result = job.result || {};
     const verificationStatus = job.verification?.status || result.verification?.status;
     const supplementRoundCount = Array.isArray(result.supplementRounds) ? result.supplementRounds.length : 0;
+    const roundLimit = researchVerificationRoundLimit(result);
     const prefix = verificationStatus === "pass" ? "完成" : "已返回待验证结果";
-    const roundText = supplementRoundCount ? `，已补搜 ${supplementRoundCount} 轮` : "";
+    const roundText = `，补搜验证 ${supplementRoundCount}/${roundLimit} 轮`;
     setStatus(
       "#research-status",
       `${prefix}：${result.usableSourceCount || 0}/${result.sourceCount || 0} 个来源可用，${researchVerificationStatusText(verificationStatus)}${roundText}。`,
@@ -666,11 +700,11 @@ async function loadResearchAnalysis(force = false, options = {}) {
     "#research-status",
     autoDiscover
       ? force
-        ? `正在强制刷新最近 ${payload.lookbackDays || 14} 天市场脉冲、抓取多源资料并调用大模型...`
-        : `正在自动搜索最近 ${payload.lookbackDays || 14} 天市场脉冲、抓取正文并调用大模型...`
+        ? `正在强制刷新最近 ${payload.lookbackDays || 14} 天市场脉冲、抓取多源资料并调用大模型，最多补搜验证 ${payload.verificationMaxRounds || 5} 轮...`
+        : `正在自动搜索最近 ${payload.lookbackDays || 14} 天市场脉冲、抓取正文并调用大模型，最多补搜验证 ${payload.verificationMaxRounds || 5} 轮...`
       : force
-        ? "正在刷新资料并调用大模型..."
-        : "正在读取资料并调用大模型..."
+        ? `正在刷新资料并调用大模型，最多补搜验证 ${payload.verificationMaxRounds || 5} 轮...`
+        : `正在读取资料并调用大模型，最多补搜验证 ${payload.verificationMaxRounds || 5} 轮...`
   );
   renderResearchResult({ status: "loading", autoDiscover });
   try {

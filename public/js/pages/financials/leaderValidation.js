@@ -6,6 +6,10 @@ function list(items = [], emptyText = "暂无") {
   return `<ul>${values.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
 }
 
+function safeItems(items = []) {
+  return Array.isArray(items) ? items.filter(Boolean) : [];
+}
+
 function scoreClass(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "muted";
@@ -24,16 +28,24 @@ function statusClass(status, score) {
 
 function renderCheck(item = {}) {
   const cls = statusClass(item.status, item.score);
+  const evidenceCount = safeItems(item.evidence).length;
+  const missingCount = safeItems(item.missingEvidence).length;
+  const riskCount = safeItems(item.risks).length;
   return `<article class="leader-check-card ${cls}">
     <div class="leader-check-head">
       <div>
-        <span>${escapeHtml(item.status || "待验证")}</span>
+        <span class="leader-status-pill">${escapeHtml(item.status || "待验证")}</span>
         <h3>${escapeHtml(item.label || item.key || "验证项")}</h3>
       </div>
-      <strong>${Number.isFinite(Number(item.score)) ? Math.round(Number(item.score)) : "--"}</strong>
+      <strong class="leader-check-score">${Number.isFinite(Number(item.score)) ? Math.round(Number(item.score)) : "--"}</strong>
     </div>
-    <p>${escapeHtml(item.summary || "")}</p>
-    <details>
+    <p class="leader-check-summary">${escapeHtml(item.summary || "")}</p>
+    <div class="leader-check-meta">
+      <span>证据 ${evidenceCount}</span>
+      <span class="${missingCount ? "watch" : "good"}">缺口 ${missingCount}</span>
+      ${riskCount ? `<span class="bad">风险 ${riskCount}</span>` : ""}
+    </div>
+    <details class="leader-check-collapse">
       <summary>证据与缺口</summary>
       <div class="leader-check-detail">
         <h4>已有证据</h4>
@@ -61,11 +73,15 @@ export function renderFinancialLeaderValidation(payload = {}) {
   }
   panel.hidden = false;
   const checks = Array.isArray(validation.checks) ? validation.checks : [];
+  const redFlags = safeItems(validation.redFlags).length ? safeItems(validation.redFlags) : safeItems(validation.killSwitches);
+  const followUps = safeItems(validation.watchItems).length ? validation.watchItems : validation.missingEvidence;
+  const sourceLabel = validation.sourceLabel || validation.sourceMode || "";
   panel.innerHTML = `<div class="leader-validation-header">
     <div>
       <span>${escapeHtml(validation.framework || "七项验证")}</span>
       <h2>${escapeHtml(validation.level || "待验证")}</h2>
       <p>${escapeHtml(validation.summary || "")}</p>
+      ${sourceLabel ? `<small>${escapeHtml(sourceLabel)}</small>` : ""}
     </div>
     <strong class="leader-total-score ${scoreClass(validation.score)}">${Number.isFinite(Number(validation.score)) ? Math.round(Number(validation.score)) : "--"}</strong>
   </div>
@@ -73,13 +89,13 @@ export function renderFinancialLeaderValidation(payload = {}) {
     ${checks.map(renderCheck).join("")}
   </div>
   <div class="leader-validation-bottom">
-    <div class="leader-bottom-card ${Array.isArray(validation.killSwitches) && validation.killSwitches.length ? "bad" : ""}">
+    <div class="leader-bottom-card ${redFlags.length ? "bad" : ""}">
       <h3>排雷红线</h3>
-      ${list(validation.killSwitches, "结构化财务里暂未触发硬性排雷项。")}
+      ${list(redFlags, "暂未触发硬性排雷项。")}
     </div>
     <div class="leader-bottom-card">
       <h3>下一步补证</h3>
-      ${list(validation.watchItems || validation.missingEvidence, "暂无补证项。")}
+      ${list(followUps, "暂无补证项。")}
     </div>
   </div>
   ${validation.methodology ? `<p class="leader-methodology">${escapeHtml(validation.methodology)}</p>` : ""}`;

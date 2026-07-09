@@ -138,6 +138,9 @@ async function callCodexFinancialAnalysis(context) {
     "必须结合 evidencePackage.documents 的财报/公告正文摘录，包括 textSample、excerpts、riskExcerpts；不要只看结构化财务表。",
     "必须主动挖掘隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。",
     "必须额外分析：产品或服务是否有垄断性/寡头格局/替代风险，是否有定价权，业绩持续性，当前经济与货币政策约束，行业景气天花板，以及业绩增速确定性。",
+    "必须输出 leaderValidation：按十倍股启动初期七项验证逐项给 0-100 分、状态、证据、缺口和风险。七项为 earningsAcceleration 业绩高增速且主业驱动、newProductMarket 新产品/新市场/决定性利好、marketCeiling 大天花板与渗透率阶段、supplyDemandBottleneck 满产/排队/溢价/合同负债/产能利用率供需硬信号、calculatorValidation 可用需求/份额/单价/毛利率/产能做测算、managementValidation 管理层增减持/回购/股权激励、institutionalValidation 机构持仓/股东户数/研报覆盖/盈利预测趋势。",
+    "必须输出 gapReview：检查本轮结论还缺哪些关键证据；如果 context.gapSupplements 存在，必须说明哪些缺口已被补证材料填上，哪些仍未填上，并给出下一轮可执行搜索词。",
+    "如果 context.gapReview 或 context.gapSupplements 存在，说明这是补证后的再分析；必须优先吸收 gapSupplements.documents 的正文摘要，不能重复说未检查联网补证。",
     "产品壁垒和定价权需要结合 company.profile、evidencePackage.documents/excerpts、externalContext.companyOverride、毛利/经营利润/现金流、应收/存货/合同负债等证据；结构化资料缺失时，必须先检查 externalContext.companyOverride.documents/webResults 和 externalContext.webSupplement.companyOverride。",
     "当前经济、货币政策、行业天花板只允许引用 externalContext 中提供的信息；若 externalContext 包含 documents 网页/PDF正文摘要，可作为外部证据使用；若只有 webResults 搜索摘要，只能作为待验证线索。",
     "externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；引用时必须说明来源和日期，正文证据强于搜索摘要。",
@@ -190,7 +193,7 @@ async function callFinancialAnalysisModel(context) {
       {
         role: "user",
         content:
-          "请基于下面 JSON 分析公司的季度财务表现、产品壁垒、定价权、持续性、宏观货币政策影响、行业景气天花板和业绩增速确定性。必须结合 evidencePackage.documents 中的财报/公告正文摘录，特别是 riskExcerpts，主动寻找隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。所有财务结论都必须引用具体报告期和具体数值；商业质量和宏观行业结论必须引用 company.profile、evidencePackage 或 externalContext。externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；documents 正文可作为外部证据，webResults 只能作为待验证线索，引用时必须说明来源和日期。结构化资料缺少市场份额、竞争对手、客户认证、专利、宏观或行业数据时，必须先检查 externalContext.webSupplement、externalContext.companyOverride、macroPolicy.documents 和 industryView.documents；完全没有资料时才说明无法判断，并指出还需要哪类资料。请返回符合 schema 的 JSON。\n\n" +
+          "请基于下面 JSON 分析公司的季度财务表现、产品壁垒、定价权、持续性、宏观货币政策影响、行业景气天花板和业绩增速确定性。必须结合 evidencePackage.documents 中的财报/公告正文摘录，特别是 riskExcerpts，主动寻找隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。所有财务结论都必须引用具体报告期和具体数值；商业质量和宏观行业结论必须引用 company.profile、evidencePackage 或 externalContext。externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；documents 正文可作为外部证据，webResults 只能作为待验证线索，引用时必须说明来源和日期。结构化资料缺少市场份额、竞争对手、客户认证、专利、宏观或行业数据时，必须先检查 externalContext.webSupplement、externalContext.companyOverride、macroPolicy.documents、industryView.documents 和 gapSupplements.documents；完全没有资料时才说明无法判断，并指出还需要哪类资料。必须输出 leaderValidation：按十倍股启动初期七项验证逐项给 0-100 分、证据、缺口和风险；必须输出 gapReview：说明本轮填补了哪些缺口、还剩哪些缺口、下一轮可查什么。请返回符合 schema 的 JSON。\n\n" +
           JSON.stringify(context)
       }
     ],
@@ -202,7 +205,7 @@ async function callFinancialAnalysisModel(context) {
         schema: financialAnalysisResponseSchema()
       }
     },
-    max_output_tokens: 1800
+    max_output_tokens: 3600
   };
   const response = await fetchOpenAiResponse(body);
   const text = extractOpenAiText(response);
