@@ -1,0 +1,49 @@
+public/js/pages/financials/aiPanel.js
+  s_ed3640cfbe5bc9::t_6e43a6ef3372c1 45-88,162
+public/js/pages/financials/leaderValidation.js
+  s_ed3640cfbe5bc9::t_d8c0b6cfe99fce 9-12,31-33,37,40-46,48,76-78,84,92,94,98
+public/js/pages/financials/page.js
+  s_ed3640cfbe5bc9::t_807dd94e5dada8 16-31,78
+src/core/notify.js
+  s_ed3640cfbe5bc9::t_b55e43affe8922 1-87
+src/features/analysis/context.js
+  s_ed3640cfbe5bc9::t_2137ef03b86d32 118-149,235-239,257-300,317-318,327-341,354
+src/features/analysis/externalWeb.js
+  s_ed3640cfbe5bc9::t_5f5e77bb3262d5 405-494,506-507
+src/features/analysis/providers.js
+  s_ed3640cfbe5bc9::t_40eb07c114184b 141-143,196,208
+src/features/financials/analysisGaps.js
+  s_ed3640cfbe5bc9::t_3df87c355c4ff3 1-225
+src/features/financials/analysisService.js
+  s_ed3640cfbe5bc9::t_e5dc6936928931 24-25,28-62,66,91,97,113-173,176-177,188-199
+src/features/research/jobs.js
+  s_0cddc4b8357446::t_e36f406c6d8a25 11,37,48-51,186-251,294-296,310,594,598,627,637,931,949-953,962,977-982,985-986,1011,1048-1052,1064,1077-1082,1085,1088-1089,1091,1105,1110,1119,1122-1126
+src/http/routes.js
+  s_0cddc4b8357446::t_0f8c030a6a205e 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "5eaa08a17fdd9058890965c324d83294bc435844",
+  "prompts": {},
+  "sessions": {
+    "s_0cddc4b8357446": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4275-a87f-7f71-8c57-e54e74faf3f2",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_ed3640cfbe5bc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ed19d-596c-7d42-b652-bbaadd6aaa87",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
