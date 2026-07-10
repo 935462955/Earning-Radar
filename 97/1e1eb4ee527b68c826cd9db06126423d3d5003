@@ -1,0 +1,107 @@
+README.md
+  s_03540641858c71::t_bc796a12723087 73
+public/app.js
+  s_0cddc4b8357446::t_1fc8df938f6364 6,15
+public/ashare-calendar.html
+  s_0cddc4b8357446::t_ef84451f827a19 21
+public/ashare.html
+  s_0cddc4b8357446::t_050b9d0417ad0d 21
+public/calendar.html
+  s_0cddc4b8357446::t_68307f95a10d82 21
+public/financials.html
+  s_0cddc4b8357446::t_303147c98ac805 22,37-39
+public/index.html
+  s_0cddc4b8357446::t_a85c3b208e6af1 21
+public/js/core/stockLinks.js
+  s_0cddc4b8357446::t_fe7c0609b90fa7 19-25,28,31-32,38-39
+public/js/core/watchlist.js
+  s_0cddc4b8357446::t_7cc8e0cbad57ee 1-151
+public/js/pages/financials/aiPanel.js
+  s_0cddc4b8357446::t_5c4095da97d42b 89-166,240
+public/js/pages/financials/leaderValidation.js
+  s_0cddc4b8357446::t_10bb6aaf7ee4ed 53
+public/js/pages/financials/page.js
+  s_0cddc4b8357446::t_303019fa16b69c 5,8-16,21-91,124,189,208
+public/js/pages/ranking/page.js
+  s_0cddc4b8357446::t_60c134af86334a 10,66-86,265
+public/js/pages/ranking/table.js
+  s_0cddc4b8357446::t_b1ef14887a3391 5,51,83,86-92
+public/js/pages/research/page.js
+  s_ed3640cfbe5bc9::t_d49022d6e3fe43 263-301,369-481,554-563,576,582-589,594,603,608,677-681,690,694-698,719-720,722-729,731-732,740,841-850,855-857,892-910
+public/js/pages/researchHistory/page.js
+  s_ed3640cfbe5bc9::t_2ee206776588fe 71-74,103-128
+public/js/pages/watchlist/page.js
+  s_0cddc4b8357446::t_f4deaa6646bd77 1-175
+public/research-history.html
+  s_0cddc4b8357446::t_942ba76875dd0f 7-8,21
+public/research.html
+  s_ed3640cfbe5bc9::t_ec716ee45cb41d 7-8,21
+public/styles.css
+  s_0cddc4b8357446::t_27f56951fec576 86-87,986-987,1002-1034,1623-1789,1923-1930,2116-2220,3024,3030-3033
+public/watchlist.html
+  s_0cddc4b8357446::t_2cecc60588cf5e 1-89
+src/features/analysis/cache.js
+  s_0cddc4b8357446::t_8a476b05d358af 14,18,22,44
+src/features/analysis/codexCli.js
+  s_03540641858c71::t_e6798df1842cc7 32,43-54
+src/features/analysis/context.js
+  s_0cddc4b8357446::t_75dd4ba6dbab4e 91-114,174-210,291-293,300-302,368-406,424,445,463
+src/features/analysis/externalWeb.js
+  s_0cddc4b8357446::t_ec45f49cfacc12 407,422-430,432,449-450,452,454,489-496,509
+src/features/analysis/providers.js
+  s_ed3640cfbe5bc9::t_f8fa4d24970a7e 140-141,146-147,195,200-201,213,270-273,277,323,328,394,443
+src/features/financials/analysisGaps.js
+  s_0cddc4b8357446::t_c2569d5131270c 3-7,51-60,84-137,139-140,148-150,152-154,178-195,281-368,370-373,375-376,378-379,381-382,387-394,398
+src/features/financials/analysisService.js
+  s_0cddc4b8357446::t_780e93c0d6390e 30-34,42,64,131-132,142,151-154,163,171,183,200
+src/features/financials/minesweeper.js
+  s_0cddc4b8357446::t_c27e3b96e4c184 1-550
+src/features/financials/service.js
+  s_0cddc4b8357446::t_6d6fb33c00e629 22,45-46,102,215
+src/features/research/index.js
+  s_ed3640cfbe5bc9::t_93342b1ebfd431 8,19
+src/features/research/jobs.js
+  s_ed3640cfbe5bc9::t_360beeced3cd13 6-7,75-79,186-187,320-375,397-473,607,611-613,634,654,657-669,671-681,830,841,1350,1356-1401,1431
+src/features/research/sources.js
+  s_ed3640cfbe5bc9::t_71219e6f17a788 323,325,327-329,343
+src/http/routes.js
+  s_ed3640cfbe5bc9::t_104c78d7f91467 14,158-159,169-173
+src/http/static.js
+  s_0cddc4b8357446::t_d4d612120ffeda 32
+vite.config.mjs
+  s_0cddc4b8357446::t_199392a9348bbb 47-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "971e1eb4ee527b68c826cd9db06126423d3d5003",
+  "prompts": {},
+  "sessions": {
+    "s_03540641858c71": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4a4f-8e1e-78d2-b994-9684279657b0",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_0cddc4b8357446": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4275-a87f-7f71-8c57-e54e74faf3f2",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_ed3640cfbe5bc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ed19d-596c-7d42-b652-bbaadd6aaa87",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
