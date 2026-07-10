@@ -7,6 +7,7 @@ import {
   rankingStreamEndpoint
 } from "../../core/market.js";
 import { state } from "../../core/state.js";
+import { addWatchlistItem, createWatchlistItemFromRankingRow } from "../../core/watchlist.js";
 import { rankingCacheLabel, readLocalRankingCache, writeLocalRankingCache } from "./cache.js";
 import {
   closeRankingProgressStream,
@@ -60,6 +61,27 @@ function setRankingSort(key) {
   setRankingSortState(key);
   updateSortIndicators();
   if (state.ranking) renderRanking(state.ranking, { scrollToTop: true });
+}
+
+function handleRankingWatchlistAdd(event) {
+  const button = event.target.closest("[data-watchlist-symbol]");
+  if (!button || !state.ranking) return;
+  const symbol = button.dataset.watchlistSymbol || "";
+  const row = state.ranking.rows.find((item) => String(item.symbol || "").toUpperCase() === symbol.toUpperCase());
+  if (!row) {
+    setStatus("#ranking-status", "添加自选失败：当前榜单里没有找到这家公司。", "error");
+    return;
+  }
+  const rank = Number(button.dataset.watchlistRank);
+  const item = createWatchlistItemFromRankingRow(row, state.ranking.market, Number.isFinite(rank) ? rank : null);
+  const saved = addWatchlistItem(item);
+  if (!saved) {
+    setStatus("#ranking-status", "添加自选失败：公司代码为空。", "error");
+    return;
+  }
+  button.textContent = "已自选";
+  button.disabled = true;
+  setStatus("#ranking-status", `${saved.symbol} 已加入我的自选。`, "ok");
 }
 
 function renderRanking(payload, options = {}) {
@@ -240,6 +262,7 @@ export function initRanking() {
   $("#refresh-ranking").addEventListener("click", () => loadRanking(true));
   $("#apply-ranking")?.addEventListener("click", () => loadRanking(false));
   $("#apply-ranking-inline")?.addEventListener("click", () => loadRanking(false));
+  $("#ranking-body")?.addEventListener("click", handleRankingWatchlistAdd);
   restoreAnalysisOptions();
   ["analysis-limit", "reuse-analysis", "include-cash-flow", "cash-flow-threshold", "focus-companies", "custom-keywords"].forEach((id) => {
     const element = document.getElementById(id);
@@ -262,4 +285,3 @@ export function initRanking() {
   updateSortIndicators();
   loadRanking(false);
 }
-

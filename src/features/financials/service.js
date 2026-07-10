@@ -19,6 +19,7 @@ const {
 } = require("./asharePoints");
 const { FINANCIAL_METRICS } = require("./metrics");
 const { buildFinancialLeaderValidation } = require("./leaderValidation");
+const { buildFinancialMinesweeperPrecheck } = require("./minesweeper");
 const {
   US_FINANCIAL_CONCEPTS,
   inferUsFiscalYearEnd,
@@ -41,7 +42,8 @@ function withLeaderValidation(payload) {
   if (!payload) return payload;
   return {
     ...payload,
-    leaderValidation: payload.leaderValidation || buildFinancialLeaderValidation(payload)
+    leaderValidation: payload.leaderValidation || buildFinancialLeaderValidation(payload),
+    minesweeperPrecheck: payload.minesweeperPrecheck || buildFinancialMinesweeperPrecheck(payload)
   };
 }
 
@@ -97,6 +99,7 @@ async function getAshareFinancials(symbol, force = false) {
     recent: quarterly.slice(-16).reverse()
   };
   payload.leaderValidation = buildFinancialLeaderValidation(payload);
+  payload.minesweeperPrecheck = buildFinancialMinesweeperPrecheck(payload);
   await writeCache(cacheName, payload);
   return { ...payload, cache: "fresh" };
 }
@@ -209,6 +212,7 @@ async function getUsFinancials(symbol, force = false, options = {}) {
     recent: (quarterly.length ? quarterly : annual).slice(-16).reverse()
   };
   payload.leaderValidation = buildFinancialLeaderValidation(payload);
+  payload.minesweeperPrecheck = buildFinancialMinesweeperPrecheck(payload);
   await writeCache(cacheName, payload);
   return { ...payload, cache: "fresh" };
 }

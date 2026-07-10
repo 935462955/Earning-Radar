@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>我的自选</title>
+    <link rel="stylesheet" href="/styles.css?v=20260709c" />
+    <script type="module" src="/app.js?v=20260709c"></script>
+  </head>
+  <body data-page="watchlist" data-market="cn">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark">ER</span>
+        <span>财报雷达</span>
+      </a>
+      <nav class="nav-tabs" aria-label="主导航">
+        <a href="/">美股排名</a>
+        <a href="/calendar.html">美股日历</a>
+        <a href="/ashare.html">A股排名</a>
+        <a href="/ashare-calendar.html">A股日历</a>
+        <a class="active" href="/watchlist.html">我的自选</a>
+        <a href="/research.html">调研雷达</a>
+        <a href="/research-history.html">调研历史</a>
+      </nav>
+    </header>
+
+    <main class="shell">
+      <section class="toolbar">
+        <div>
+          <h1>我的自选</h1>
+          <p id="watchlist-subtitle">读取本地自选</p>
+        </div>
+        <div class="actions">
+          <a class="secondary-button" href="/">美股榜单</a>
+          <a class="secondary-button" href="/ashare.html">A股榜单</a>
+        </div>
+      </section>
+
+      <section class="summary-grid" aria-label="自选概览">
+        <div class="summary-item">
+          <span>自选标的</span>
+          <strong id="watchlist-count">--</strong>
+        </div>
+        <div class="summary-item">
+          <span>美股</span>
+          <strong id="watchlist-us-count">--</strong>
+        </div>
+        <div class="summary-item">
+          <span>A股</span>
+          <strong id="watchlist-cn-count">--</strong>
+        </div>
+        <div class="summary-item">
+          <span>高景气</span>
+          <strong id="watchlist-hot-count">--</strong>
+        </div>
+      </section>
+
+      <section class="status-line" id="watchlist-status" role="status"></section>
+
+      <section class="table-panel watchlist-panel">
+        <div class="table-scroll">
+          <table class="ranking-table watchlist-table">
+            <thead>
+              <tr>
+                <th>序号</th>
+                <th>公司</th>
+                <th>分数/来源</th>
+                <th>财报披露</th>
+                <th>下次财报</th>
+                <th>当日预判</th>
+                <th>后验验证</th>
+                <th>营收同比</th>
+                <th>归母净利</th>
+                <th>利润率</th>
+                <th>景气信号</th>
+                <th>链接</th>
+              </tr>
+            </thead>
+            <tbody id="watchlist-body">
+              <tr>
+                <td colspan="12" class="empty-cell">正在读取自选。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -404,7 +404,7 @@ async function fetchCompanyWebSupplement(financials, profile = {}, force = false
 
 async function fetchTargetedWebSupplement(queries = [], financials = {}, profile = {}, force = false, options = {}) {
   const cleanQueries = [...new Set((queries || []).map((query) => String(query || "").replace(/\s+/g, " ").trim()).filter(Boolean))]
-    .slice(0, options.queryLimit || 10);
+    .slice(0, options.queryLimit || 14);
   if (!cleanQueries.length) {
     return {
       status: "missing",
@@ -419,8 +419,17 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
       notes: ["AI 缺口检查未生成可执行补搜。"]
     };
   }
+  const gapPlan = options.gapPlan || null;
+  const gapFocusKeywords = [
+    ...((Array.isArray(gapPlan?.categories) ? gapPlan.categories : []).map((item) => item.label || item.key)),
+    ...((Array.isArray(gapPlan?.checksToSupplement) ? gapPlan.checksToSupplement : []).flatMap((item) => [
+      item.label,
+      ...(Array.isArray(item.gaps) ? item.gaps : [])
+    ])),
+    ...(Array.isArray(options.focusKeywords) ? options.focusKeywords : [])
+  ].filter(Boolean);
   const searches = await mapLimit(cleanQueries, 2, (query) => fetchWebSearchResults(query, force, options.resultsPerQuery || 5));
-  const { webResults: rawWebResults, failures } = dedupeWebResults(searches, options.resultLimit || 16);
+  const { webResults: rawWebResults, failures } = dedupeWebResults(searches, options.resultLimit || 20);
   const relevanceTerms = uniqueParts([
     ...companyRelevanceTerms(financials, profile),
     profile.industry,
@@ -437,11 +446,12 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
     "机构",
     "stock",
     "earnings",
-    "valuation"
+    "valuation",
+    ...gapFocusKeywords
   ]);
-  const webResults = filterRelevantWebResults(rawWebResults, relevanceTerms, options.fallbackLimit || 12).slice(0, options.resultLimit || 16);
+  const webResults = filterRelevantWebResults(rawWebResults, relevanceTerms, options.fallbackLimit || 16).slice(0, options.resultLimit || 20);
   const documents = await fetchWebDocumentsFromResults(webResults, force, {
-    limit: options.documentLimit || 6,
+    limit: options.documentLimit || 8,
     sourceKind: "财务分析缺口联网补证",
     focusKeywords: [
       ...relevanceTerms,
@@ -476,6 +486,14 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
         : "DuckDuckGo Lite public web search",
     generatedAt: new Date().toISOString(),
     key: "web:financial-gap-supplement",
+    gapPlan: gapPlan
+      ? {
+        summary: gapPlan.summary || "",
+        categories: gapPlan.categories || [],
+        checksToSupplement: gapPlan.checksToSupplement || [],
+        remainingGaps: gapPlan.remainingGaps || []
+      }
+      : undefined,
     summary: okDocs.length
       ? `针对 AI 证据缺口补搜 ${cleanQueries.length} 条查询，并抓取 ${okDocs.length} 个公开网页/PDF 正文摘要。`
       : webResults.length
@@ -488,7 +506,7 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
     notes: [
       ...webEvidenceNotes(webResults, documents),
       "本补证由 AI 缺口检查触发；documents 正文摘要证据强于 webResults 搜索摘要。",
-      "若仍缺估值、供需、管理层或机构证据，下一轮 AI 必须在 gapReview.remainingGaps 中明确保留。"
+      "若仍缺估值、供需、管理层或机构证据，下一轮 AI 必须在 gapReview.remainingGaps 中明确保留，并说明已自动查询但未找到可验证证据。"
     ]
   };
 }

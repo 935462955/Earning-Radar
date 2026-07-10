@@ -1,5 +1,10 @@
 const { LEADER_CHECKS } = require("./leaderValidation");
 
+const DEFAULT_GAP_QUERY_LIMIT = Math.max(
+  8,
+  Math.min(24, Number(process.env.FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT || 14) || 14)
+);
+
 const GAP_CATEGORY_RULES = [
   {
     key: "valuation",
@@ -43,6 +48,16 @@ const GAP_CATEGORY_RULES = [
   }
 ];
 
+const CHECK_CATEGORY_KEYS = {
+  earningsAcceleration: ["financialQuality"],
+  newProductMarket: ["productMarket"],
+  marketCeiling: ["industryCeiling", "macroPolicy"],
+  supplyDemandBottleneck: ["supplyDemand", "industryCeiling"],
+  calculatorValidation: ["financialQuality", "valuation"],
+  managementValidation: ["management"],
+  institutionalValidation: ["institutional", "valuation"]
+};
+
 function compactText(value, maxLength = 220) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   if (text.length <= maxLength) return text;
@@ -66,7 +81,63 @@ function arrayValues(value) {
   return Array.isArray(value) ? value.filter(Boolean) : [];
 }
 
+function numberOrNull(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function collectChecks(validation = {}) {
+  return arrayValues(validation?.checks).map((item) => ({
+    key: String(item?.key || "").trim(),
+    label: String(item?.label || "").trim(),
+    status: String(item?.status || "").trim(),
+    score: numberOrNull(item?.score),
+    summary: compactText(item?.summary, 240),
+    evidence: arrayValues(item?.evidence).map((entry) => compactText(entry, 220)),
+    missingEvidence: arrayValues(item?.missingEvidence).map((entry) => compactText(entry, 240)),
+    risks: arrayValues(item?.risks).map((entry) => compactText(entry, 220))
+  })).filter((item) => item.key || item.label);
+}
+
+function checkNeedsSupplement(item = {}) {
+  const status = `${item.status || ""} ${item.summary || ""}`;
+  if (arrayValues(item.missingEvidence).length) return true;
+  if (/缺|待验证|资料待补|补证|无法|不足|partial|missing/i.test(status)) return true;
+  if (item.score != null && item.score < 70 && arrayValues(item.risks).length) return true;
+  return false;
+}
+
+function collectLeaderCheckGaps({ analysis = {}, structuralLeaderValidation = {} }) {
+  const aiChecks = collectChecks(analysis.leaderValidation);
+  const structuralChecks = collectChecks(structuralLeaderValidation);
+  const sourceChecks = aiChecks.length ? aiChecks : structuralChecks;
+  const byKey = new Map();
+  for (const item of sourceChecks) {
+    if (!checkNeedsSupplement(item)) continue;
+    const key = item.key || item.label;
+    const checkDef = LEADER_CHECKS.find((entry) => entry.key === key) || {};
+    const gaps = unique([
+      ...arrayValues(item.missingEvidence),
+      ...arrayValues(item.risks).filter((entry) => /缺|不足|无法|待|风险|压力|背离|下滑|减持|竞争|库存|应收/i.test(entry)),
+      !arrayValues(item.missingEvidence).length && item.score != null && item.score < 70 ? item.summary : ""
+    ]).slice(0, 6);
+    if (!gaps.length) continue;
+    byKey.set(key, {
+      key,
+      label: item.label || checkDef.label || key,
+      status: item.status || "",
+      score: item.score,
+      summary: item.summary,
+      gaps,
+      categoryKeys: CHECK_CATEGORY_KEYS[key] || categoriesFromGaps(gaps).map((entry) => entry.key)
+    });
+  }
+  return [...byKey.values()];
+}
+
 function collectGapTexts({ analysis = {}, structuralLeaderValidation = {} }) {
+  const hasAiLeaderChecks = collectChecks(analysis.leaderValidation).length > 0;
+  const leaderGaps = collectLeaderCheckGaps({ analysis, structuralLeaderValidation });
   const texts = [
     ...arrayValues(analysis.gapReview?.remainingGaps),
     ...arrayValues(analysis.gapReview?.nextQueries),
@@ -74,19 +145,13 @@ function collectGapTexts({ analysis = {}, structuralLeaderValidation = {} }) {
     ...arrayValues(analysis.watchItems),
     ...arrayValues(analysis.leaderValidation?.missingEvidence),
     ...arrayValues(analysis.leaderValidation?.redFlags),
-    ...arrayValues(structuralLeaderValidation?.missingEvidence),
-    ...arrayValues(structuralLeaderValidation?.watchItems),
-    ...arrayValues(structuralLeaderValidation?.killSwitches)
+    ...(hasAiLeaderChecks ? [] : arrayValues(structuralLeaderValidation?.missingEvidence)),
+    ...(hasAiLeaderChecks ? [] : arrayValues(structuralLeaderValidation?.watchItems)),
+    ...(hasAiLeaderChecks ? [] : arrayValues(structuralLeaderValidation?.killSwitches))
   ];
-  for (const item of arrayValues(analysis.leaderValidation?.checks)) {
-    texts.push(item.summary);
-    texts.push(...arrayValues(item.missingEvidence));
-    texts.push(...arrayValues(item.risks));
-  }
-  for (const item of arrayValues(structuralLeaderValidation?.checks)) {
-    texts.push(item.summary);
-    texts.push(...arrayValues(item.missingEvidence));
-    texts.push(...arrayValues(item.risks));
+  for (const item of leaderGaps) {
+    texts.push(`${item.label}: ${item.summary}`);
+    texts.push(...item.gaps.map((gap) => `${item.label}: ${gap}`));
   }
   return unique(texts.map((text) => compactText(text, 260))).slice(0, 40);
 }
@@ -108,6 +173,24 @@ function companyTerms(financials = {}, profile = {}) {
     profile.industry,
     profile.sector
   ]);
+}
+
+function companyQueryContext(financials = {}, profile = {}) {
+  const year = new Date().getFullYear();
+  const symbol = String(financials.symbol || "").trim();
+  const names = unique([profile.chineseName, profile.name, financials.name]);
+  const company = unique([symbol, ...names]).join(" ") || symbol || financials.name || "";
+  const industry = unique([profile.sector, profile.industry]).join(" ");
+  const description = String(profile.businessDescription || "").replace(/\s+/g, " ").slice(0, 120);
+  return {
+    year,
+    isCn: financials.market === "cn",
+    symbol,
+    company,
+    industry,
+    description,
+    topic: industry || description || company
+  };
 }
 
 function queryForCategory(category, financials = {}, profile = {}) {
@@ -195,23 +278,124 @@ function queryForCategory(category, financials = {}, profile = {}) {
   return table[category.key] || [];
 }
 
-function buildFinancialAnalysisGapPlan({ financials = {}, profile = {}, analysis = {}, structuralLeaderValidation = {}, usedQueries = [] } = {}) {
+function queryForLeaderCheck(checkGap = {}, financials = {}, profile = {}) {
+  const { year, isCn, symbol, company, industry, topic } = companyQueryContext(financials, profile);
+  const name = company || symbol || "";
+  const table = {
+    earningsAcceleration: isCn
+      ? [
+        `${name} 财报 扣非净利润 经营现金流 毛利率 主业增长 ${year}`,
+        `${name} 业绩说明会 营收 净利润 主业 订单 ${year}`
+      ]
+      : [
+        `${name} earnings report revenue net income operating cash flow gross margin main business ${year}`,
+        `${name} earnings call revenue profit cash flow guidance backlog ${year}`
+      ],
+    newProductMarket: isCn
+      ? [
+        `${name} 新产品 新市场 国产替代 大客户认证 批量供货 ${year}`,
+        `${name} 公告 调研 新品 放量 订单 客户 ${year}`
+      ]
+      : [
+        `${name} new product new market customer certification volume shipment order ${year}`,
+        `${name} investor relations new products customer adoption market expansion ${year}`
+      ],
+    marketCeiling: isCn
+      ? [
+        `${topic} 市场空间 渗透率 行业规模 竞争格局 ${year}`,
+        `${topic} 政策 产业趋势 下游需求 天花板 ${year}`
+      ]
+      : [
+        `${topic} market size penetration rate industry outlook competitive landscape ${year}`,
+        `${topic} policy demand growth total addressable market ${year}`
+      ],
+    supplyDemandBottleneck: isCn
+      ? [
+        `${name} 满产 排产 交付周期 涨价 供不应求 合同负债 ${year}`,
+        `${topic} 价格 库存 供需 产能利用率 订单 ${year}`
+      ]
+      : [
+        `${name} full capacity backlog lead time price increase supply shortage ${year}`,
+        `${topic} pricing inventory supply demand utilization backlog ${year}`
+      ],
+    calculatorValidation: isCn
+      ? [
+        `${name} 产能 单价 毛利率 市占率 收入拆分 ${year}`,
+        `${name} 盈利预测 产能利用率 订单金额 毛利率 ${year}`
+      ]
+      : [
+        `${name} capacity ASP gross margin market share revenue breakdown ${year}`,
+        `${name} analyst model capacity utilization order value margin ${year}`
+      ],
+    managementValidation: isCn
+      ? [
+        `${name} 高管 增持 减持 回购 股权激励 实控人 公告 ${year}`,
+        `${symbol || name} 董监高 持股变动 回购 股权激励 cninfo ${year}`
+      ]
+      : [
+        `${name} insider buying selling buyback executive ownership stock based compensation ${year}`,
+        `${name} proxy insider transactions share repurchase management ownership ${year}`
+      ],
+    institutionalValidation: isCn
+      ? [
+        `${name} 股东人数 机构持仓 北向 公募 社保 调研 ${year}`,
+        `${name} 盈利预测 上修 研报覆盖 机构调研 ${year}`
+      ]
+      : [
+        `${name} institutional ownership analyst estimate revisions holders ${year}`,
+        `${name} analyst coverage earnings estimate revisions institutional holders ${year}`
+      ]
+  };
+  return table[checkGap.key] || [];
+}
+
+function categoriesForLeaderGaps(leaderGaps = []) {
+  const byKey = new Map(GAP_CATEGORY_RULES.map((rule) => [rule.key, rule]));
+  return leaderGaps
+    .flatMap((item) => item.categoryKeys || [])
+    .map((key) => byKey.get(key))
+    .filter(Boolean);
+}
+
+function buildFinancialAnalysisGapPlan({
+  financials = {},
+  profile = {},
+  analysis = {},
+  structuralLeaderValidation = {},
+  usedQueries = [],
+  queryLimit = DEFAULT_GAP_QUERY_LIMIT
+} = {}) {
+  const leaderGaps = collectLeaderCheckGaps({ analysis, structuralLeaderValidation });
   const gapTexts = collectGapTexts({ analysis, structuralLeaderValidation });
-  const categories = categoriesFromGaps(gapTexts);
+  const categories = unique([
+    ...categoriesForLeaderGaps(leaderGaps),
+    ...categoriesFromGaps(gapTexts)
+  ].map((item) => item.key)).map((key) => GAP_CATEGORY_RULES.find((item) => item.key === key)).filter(Boolean);
   const alreadyUsed = new Set(usedQueries.map((query) => query.toLowerCase()));
+  const leaderQueries = leaderGaps.flatMap((item) => queryForLeaderCheck(item, financials, profile));
+  const categoryQueries = categories.flatMap((category) => queryForCategory(category, financials, profile));
   const queries = unique(
-    categories.flatMap((category) => queryForCategory(category, financials, profile))
-  ).filter((query) => !alreadyUsed.has(query.toLowerCase())).slice(0, 10);
+    [...leaderQueries, ...categoryQueries]
+  ).filter((query) => !alreadyUsed.has(query.toLowerCase())).slice(0, queryLimit);
   const status = gapTexts.length && queries.length ? "needs_supplement" : gapTexts.length ? "no_new_queries" : "complete";
+  const labeledLeaderGaps = leaderGaps.flatMap((item) => item.gaps.map((gap) => `${item.label}: ${gap}`));
+  const remainingGaps = unique([...labeledLeaderGaps, ...gapTexts]).slice(0, 24);
   return {
     status,
     shouldSearch: status === "needs_supplement",
     categories: categories.map((item) => ({ key: item.key, label: item.label })),
-    remainingGaps: gapTexts.slice(0, 18),
+    checksToSupplement: leaderGaps.map((item) => ({
+      key: item.key,
+      label: item.label,
+      status: item.status,
+      score: item.score,
+      gaps: item.gaps.slice(0, 4)
+    })),
+    remainingGaps,
     queries,
     summary:
       status === "needs_supplement"
-        ? `识别到 ${categories.length} 类证据缺口，准备补搜 ${queries.length} 条查询。`
+        ? `识别到 ${leaderGaps.length} 个验证项、${categories.length} 类证据缺口，准备补搜 ${queries.length} 条查询。`
         : status === "no_new_queries"
           ? "仍有证据缺口，但没有新的可执行查询。"
           : "未识别到需要补搜的关键缺口。",

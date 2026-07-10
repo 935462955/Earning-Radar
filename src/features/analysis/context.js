@@ -88,6 +88,30 @@ function compactExternalContextSection(section = {}) {
     supplyConstraints: (Array.isArray(section.supplyConstraints) ? section.supplyConstraints : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
     risks: (Array.isArray(section.risks) ? section.risks : []).slice(0, 5).map((item) => compactAnalysisText(item, 240)),
     notes: (Array.isArray(section.notes) ? section.notes : []).slice(0, 5).map((item) => compactAnalysisText(item, 220)),
+    queries: (Array.isArray(section.queries) ? section.queries : []).slice(0, 18).map((item) => compactAnalysisText(item, 180)),
+    failures: (Array.isArray(section.failures) ? section.failures : []).slice(0, 10).map((item) => ({
+      query: compactAnalysisText(item.query, 160),
+      source: compactAnalysisText(item.source, 80),
+      reason: compactAnalysisText(item.reason || item.error, 220)
+    })),
+    gapPlan: section.gapPlan
+      ? {
+        summary: compactAnalysisText(section.gapPlan.summary, 260),
+        categories: (Array.isArray(section.gapPlan.categories) ? section.gapPlan.categories : []).slice(0, 8),
+        checksToSupplement: (Array.isArray(section.gapPlan.checksToSupplement) ? section.gapPlan.checksToSupplement : [])
+          .slice(0, 8)
+          .map((item) => ({
+            key: compactAnalysisText(item.key, 80),
+            label: compactAnalysisText(item.label, 120),
+            status: compactAnalysisText(item.status, 120),
+            score: item.score ?? null,
+            gaps: (Array.isArray(item.gaps) ? item.gaps : []).slice(0, 4).map((gap) => compactAnalysisText(gap, 220))
+          })),
+        remainingGaps: (Array.isArray(section.gapPlan.remainingGaps) ? section.gapPlan.remainingGaps : [])
+          .slice(0, 12)
+          .map((item) => compactAnalysisText(item, 220))
+      }
+      : undefined,
     webResults: (Array.isArray(section.webResults) ? section.webResults : []).slice(0, 5).map(compactWebResultForAnalysis),
     documents: (Array.isArray(section.documents) ? section.documents : []).slice(0, 5).map(compactWebDocumentForAnalysis),
     moatEvidence: (Array.isArray(section.moatEvidence) ? section.moatEvidence : []).slice(0, 3).map((item) => compactAnalysisText(item, 420)),
@@ -144,6 +168,43 @@ function compactLeaderValidationForAnalysis(validation = {}) {
     evidence: (Array.isArray(validation.evidence) ? validation.evidence : []).slice(0, 18).map((entry) => compactAnalysisText(entry, 240)),
     watchItems: (Array.isArray(validation.watchItems) ? validation.watchItems : []).slice(0, 8).map((entry) => compactAnalysisText(entry, 240)),
     methodology: compactAnalysisText(validation.methodology, 520)
+  };
+}
+
+function compactMinesweeperPrecheckForAnalysis(precheck = {}) {
+  if (!precheck || typeof precheck !== "object") return null;
+  return {
+    version: precheck.version || null,
+    framework: compactAnalysisText(precheck.framework, 160),
+    source: compactAnalysisText(precheck.source, 180),
+    methodology: compactAnalysisText(precheck.methodology, 520),
+    latestPeriod: compactAnalysisText(precheck.latestPeriod, 80),
+    riskScore: precheck.riskScore ?? null,
+    riskLevel: compactAnalysisText(precheck.riskLevel, 80),
+    summary: compactAnalysisText(precheck.summary, 520),
+    ruleCounts: precheck.ruleCounts || {},
+    keyFindings: (Array.isArray(precheck.keyFindings) ? precheck.keyFindings : [])
+      .slice(0, 12)
+      .map((entry) => compactAnalysisText(entry, 240)),
+    positiveSignals: (Array.isArray(precheck.positiveSignals) ? precheck.positiveSignals : [])
+      .slice(0, 10)
+      .map((entry) => compactAnalysisText(entry, 240)),
+    manualChecks: (Array.isArray(precheck.manualChecks) ? precheck.manualChecks : [])
+      .slice(0, 14)
+      .map((entry) => compactAnalysisText(entry, 240)),
+    rules: (Array.isArray(precheck.rules) ? precheck.rules : []).map((item) => ({
+      id: compactAnalysisText(item.id, 20),
+      layer: compactAnalysisText(item.layer, 40),
+      name: compactAnalysisText(item.name, 120),
+      verdict: compactAnalysisText(item.verdict, 20),
+      detail: compactAnalysisText(item.detail, 360),
+      evidence: (Array.isArray(item.evidence) ? item.evidence : [])
+        .slice(0, 4)
+        .map((entry) => compactAnalysisText(entry, 220)),
+      missingEvidence: (Array.isArray(item.missingEvidence) ? item.missingEvidence : [])
+        .slice(0, 4)
+        .map((entry) => compactAnalysisText(entry, 220))
+    }))
   };
 }
 
@@ -227,12 +288,18 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
       "当前经济、货币政策和行业景气天花板只能基于 externalContext.macroPolicy、externalContext.industryView 以及其 documents/webResults；未提供时不能编造。",
       "如果 externalContext.macroPolicy、industryView 或 companyOverride 的 status 为 partial，但包含 documents/webResults，必须说明证据等级后再给出谨慎判断；完全没有联网或正文证据时才写无法判断。",
       "如果 evidencePackage.coverage 中某类资料为 missing、partial 或 failed，相关结论必须降级为证据不足，并在 dataQuality 或对应章节说明还缺什么。",
+      "如果 context.gapSupplements 存在，说明服务端已经按 leaderValidation 每个验证点做过自动联网补证；leaderValidation.checks 的 missingEvidence 不得写成要求用户补充，而要写成：已自动补搜哪些方向、仍未找到何种可验证证据，或把已找到的正文证据移入 evidence。",
+      "必须结合 context.minesweeperPrecheck 与 /minesweeper 财报排雷框架做排除型风险分析：PASS/WARN/FAIL/SKIP 代表结构化预检，不可忽略；WARN/FAIL 必须整合进 risks、watchItems、dataQuality 或对应财务章节。",
+      "财报排雷结论用于识别隐藏风险，不用于证明公司值得买；若预检为 SKIP，必须说明仍需审计意见、附注、客户供应商、问询函、费用/减值/坏账等哪类证据，不得补全猜测。",
       "缺失值为 null 时必须说明无法判断，不能补全或猜测。",
       "A股 flow 指标如标注 single-quarter，表示已经从累计值差分为单季值；stock 指标为期末余额。",
       "美股季度数据只包含 SEC companyfacts 明确季度 frame 的事实。"
     ],
     externalContext: compactExternalContextForAnalysis(extras.externalContext || {}),
     leaderValidation: compactLeaderValidationForAnalysis(financials.leaderValidation || extras.leaderValidation || {}),
+    minesweeperPrecheck: compactMinesweeperPrecheckForAnalysis(
+      financials.minesweeperPrecheck || extras.minesweeperPrecheck || {}
+    ),
     gapReview: extras.gapReview || null,
     gapSupplements: (Array.isArray(extras.gapSupplements) ? extras.gapSupplements : [])
       .slice(0, 3)
@@ -298,6 +365,45 @@ function financialAnalysisResponseSchema() {
       nextQueries: stringArray
     }
   };
+  const minesweeperRule = {
+    type: "object",
+    additionalProperties: false,
+    required: ["id", "layer", "name", "verdict", "detail", "evidence", "missingEvidence"],
+    properties: {
+      id: { type: "string" },
+      layer: { type: "string" },
+      name: { type: "string" },
+      verdict: { type: "string" },
+      detail: { type: "string" },
+      evidence: stringArray,
+      missingEvidence: stringArray
+    }
+  };
+  const minesweeper = {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "riskLevel",
+      "riskScore",
+      "summary",
+      "keyFindings",
+      "positiveSignals",
+      "manualChecks",
+      "rules"
+    ],
+    properties: {
+      riskLevel: { type: "string" },
+      riskScore: { type: "number" },
+      summary: { type: "string" },
+      keyFindings: stringArray,
+      positiveSignals: stringArray,
+      manualChecks: stringArray,
+      rules: {
+        type: "array",
+        items: minesweeperRule
+      }
+    }
+  };
   return {
     type: "object",
     additionalProperties: false,
@@ -315,6 +421,7 @@ function financialAnalysisResponseSchema() {
       "industryCeiling",
       "growthCertainty",
       "leaderValidation",
+      "minesweeper",
       "gapReview",
       "risks",
       "watchItems",
@@ -335,6 +442,7 @@ function financialAnalysisResponseSchema() {
       industryCeiling: stringArray,
       growthCertainty: stringArray,
       leaderValidation,
+      minesweeper,
       gapReview,
       risks: stringArray,
       watchItems: stringArray,
@@ -352,6 +460,7 @@ module.exports = {
   compactExternalContextSection,
   compactExternalContextForAnalysis,
   compactLeaderValidationForAnalysis,
+  compactMinesweeperPrecheckForAnalysis,
   stableAnalysisInputForHash,
   hasMeaningfulContext,
   buildFinancialAnalysisContext,

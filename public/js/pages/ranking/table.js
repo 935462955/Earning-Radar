@@ -2,6 +2,7 @@ import { $, escapeHtml } from "../../core/dom.js";
 import { pctPoint } from "../../core/format.js";
 import { financialsUrl } from "../../core/market.js";
 import { primaryStockUrl, stockLinksHtml } from "../../core/stockLinks.js";
+import { isInWatchlist } from "../../core/watchlist.js";
 import {
   announcementPreviewCell,
   announcementReactionCell,
@@ -47,6 +48,7 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
         disclosureTiming.label && disclosureTiming.label !== "未知"
           ? `<div class="muted">公告 ${escapeHtml(disclosureTiming.time || "")} ${escapeHtml(disclosureTiming.label)}</div>`
           : "";
+      const watchlistSaved = isInWatchlist(payload.market, row.symbol);
       return `<tr class="${row.highlight ? "is-hot" : ""}">
         <td class="rank-cell">${index + 1}</td>
         <td>
@@ -78,9 +80,16 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
         <td>${margin || '<span class="muted">--</span>'}</td>
         <td><div class="signal-list">${rowSignalChips(row)}</div></td>
         <td class="link-cell">
-          ${stockLinksHtml(row)}
+          ${stockLinksHtml(row, payload.market)}
           <a href="${escapeHtml(row.filing.url)}" target="_blank" rel="noreferrer">${row.sourceType === "forecast" ? "预告" : "财报"}</a>
           <a href="${escapeHtml(financialsUrl(row.symbol, payload.market, row.name))}" target="_blank" rel="noreferrer">财务分析</a>
+          <button
+            class="watchlist-add-button"
+            type="button"
+            data-watchlist-symbol="${escapeHtml(row.symbol)}"
+            data-watchlist-rank="${index + 1}"
+            ${watchlistSaved ? "disabled" : ""}
+          >${watchlistSaved ? "已自选" : "添加到自选"}</button>
         </td>
       </tr>`;
     })

@@ -68,7 +68,10 @@ function renderHistoryCard(job) {
         </div>
         <p>${escapeHtml(summary)}</p>
       </div>
-      <a class="secondary-button" href="${escapeHtml(detailUrl)}">查看详情</a>
+      <div class="research-history-actions">
+        ${job.canRetry ? `<button class="secondary-button research-history-retry" data-job-id="${escapeHtml(job.id)}" type="button">按原计划重试</button>` : ""}
+        <a class="secondary-button" href="${escapeHtml(detailUrl)}">查看详情</a>
+      </div>
     </div>
     <div class="research-history-meta">
       <span>创建 ${escapeHtml(formatDateTime(job.createdAt))}</span>
@@ -97,6 +100,32 @@ function renderHistory(payload) {
     return;
   }
   list.innerHTML = payload.jobs.map(renderHistoryCard).join("");
+  list.querySelectorAll(".research-history-retry").forEach((button) => {
+    button.addEventListener("click", () => retryResearchJob(button.dataset.jobId));
+  });
+}
+
+async function retryResearchJob(jobId) {
+  if (!jobId) return;
+  setStatus("#research-history-status", "正在沿用已确认计划重试任务...");
+  const buttons = document.querySelectorAll(".research-history-retry");
+  buttons.forEach((button) => {
+    button.disabled = true;
+    button.classList.add("loading");
+  });
+  try {
+    const job = await fetchJson(`/api/research/jobs/${encodeURIComponent(jobId)}/retry`, {
+      method: "POST"
+    });
+    setStatus("#research-history-status", "已开始重试，正在打开任务详情...", "ok");
+    window.location.href = `/research.html?jobId=${encodeURIComponent(job.id)}`;
+  } catch (error) {
+    setStatus("#research-history-status", `重试失败：${error.message}`, "error");
+    buttons.forEach((button) => {
+      button.disabled = false;
+      button.classList.remove("loading");
+    });
+  }
 }
 
 async function loadResearchHistory() {

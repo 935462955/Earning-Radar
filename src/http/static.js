@@ -29,6 +29,7 @@ async function serveStatic(req, res, pathname) {
   if (filePath === "/ashare") filePath = "/ashare.html";
   if (filePath === "/ashare-calendar") filePath = "/ashare-calendar.html";
   if (filePath === "/financials") filePath = "/financials.html";
+  if (filePath === "/watchlist") filePath = "/watchlist.html";
   if (filePath === "/research") filePath = "/research.html";
   if (filePath === "/research-history") filePath = "/research-history.html";
   const resolved = path.normalize(path.join(PUBLIC_DIR, filePath));

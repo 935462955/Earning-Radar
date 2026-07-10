@@ -3,6 +3,7 @@ import { initCalendar } from "./js/pages/calendar/page.js";
 import { initFinancials } from "./js/pages/financials/page.js";
 import { initResearch } from "./js/pages/research/page.js";
 import { initResearchHistory } from "./js/pages/researchHistory/page.js";
+import { initWatchlist } from "./js/pages/watchlist/page.js";
 
 document.addEventListener("DOMContentLoaded", () => {
   const page = document.body.dataset.page;
@@ -11,4 +12,5 @@ document.addEventListener("DOMContentLoaded", () => {
   if (page === "financials") initFinancials();
   if (page === "research") initResearch();
   if (page === "research-history") initResearchHistory();
+  if (page === "watchlist") initWatchlist();
 });

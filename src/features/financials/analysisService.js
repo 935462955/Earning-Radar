@@ -27,7 +27,11 @@ const { getFinancials } = require("./service");
 
 const FINANCIAL_ANALYSIS_GAP_ROUNDS = Math.max(
   0,
-  Math.min(4, Number(process.env.FINANCIAL_ANALYSIS_GAP_ROUNDS || 2) || 0)
+  Math.min(5, Number(process.env.FINANCIAL_ANALYSIS_GAP_ROUNDS || 3) || 0)
+);
+const FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT = Math.max(
+  8,
+  Math.min(24, Number(process.env.FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT || 14) || 14)
 );
 
 function analysisCacheIsComplete(cached) {
@@ -35,6 +39,7 @@ function analysisCacheIsComplete(cached) {
     cached &&
       cached.analysis &&
       cached.analysis.leaderValidation &&
+      cached.analysis.minesweeper &&
       cached.analysis.gapReview &&
       Array.isArray(cached.gapRounds)
   );
@@ -56,6 +61,7 @@ function gapRoundSummary(round, supplement = {}) {
     resultCount: countWebResults(supplement),
     documentCount: Array.isArray(supplement.documents) ? supplement.documents.length : 0,
     fetchedDocumentCount: countFetchedDocuments(supplement),
+    checksToSupplement: Array.isArray(round.checksToSupplement) ? round.checksToSupplement : [],
     failures: (Array.isArray(supplement.failures) ? supplement.failures : []).slice(0, 6)
   };
 }
@@ -122,7 +128,8 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
       profile,
       analysis: finalAnalysis,
       structuralLeaderValidation: financials.leaderValidation,
-      usedQueries
+      usedQueries,
+      queryLimit: FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT
     });
     if (!gapPlan.shouldSearch) {
       if (gapPlan.remainingGaps.length) {
@@ -132,6 +139,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
           status: gapPlan.status,
           summary: gapPlan.summary,
           categories: gapPlan.categories,
+          checksToSupplement: gapPlan.checksToSupplement || [],
           queries: [],
           remainingGaps: gapPlan.remainingGaps
         });
@@ -140,8 +148,10 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
     }
     usedQueries.push(...gapPlan.queries);
     const supplement = await fetchTargetedWebSupplement(gapPlan.queries, financials, profile, force, {
-      documentLimit: index === 0 ? 6 : 4,
-      resultLimit: index === 0 ? 16 : 12
+      gapPlan,
+      queryLimit: FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT,
+      documentLimit: index === 0 ? 8 : 6,
+      resultLimit: index === 0 ? 20 : 16
     });
     const round = gapRoundSummary(
       {
@@ -150,6 +160,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
         status: gapPlan.status,
         summary: gapPlan.summary,
         categories: gapPlan.categories,
+        checksToSupplement: gapPlan.checksToSupplement || [],
         queries: gapPlan.queries,
         remainingGaps: gapPlan.remainingGaps
       },
@@ -157,7 +168,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
     );
     gapRounds.push(round);
     gapSupplements.push(supplement);
-    if (!countFetchedDocuments(supplement) && !countWebResults(supplement)) break;
+    const hasSupplementEvidence = Boolean(countFetchedDocuments(supplement) || countWebResults(supplement));
     const supplementedContext = buildFinancialAnalysisContext(financials, {
       profile,
       externalContext,
@@ -169,6 +180,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
     if (nextProviderResult.disabled) break;
     finalProviderResult = nextProviderResult;
     finalAnalysis = nextProviderResult.analysis;
+    if (!hasSupplementEvidence) break;
   }
 
   const payload = {
@@ -185,6 +197,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
     source: financials.source,
     accuracyNotes: financials.accuracyNotes || [],
     evidencePackage,
+    minesweeperPrecheck: financials.minesweeperPrecheck || null,
     gapRounds,
     gapReview: finalAnalysis?.gapReview || null,
     gapSupplementSummary: gapSupplements.map((supplement) => ({

@@ -29,6 +29,7 @@ function executableFromPath(command, extraDirs = []) {
 function codexCommandCandidates() {
   return [
     executableFromPath("codex"),
+    "/Applications/ChatGPT.app/Contents/Resources/codex",
     "/Applications/Codex.app/Contents/Resources/codex",
     path.join(process.env.HOME || "", ".local/bin/codex"),
     path.join(process.env.HOME || "", ".codex/bin/codex"),
@@ -39,7 +40,18 @@ function codexCommandCandidates() {
 
 function resolveCodexCommand(command = "codex") {
   const configured = String(command || "codex").trim() || "codex";
-  if (commandHasPath(configured)) return configured;
+  if (commandHasPath(configured)) {
+    if (isExecutableFile(configured)) return configured;
+
+    // Desktop app upgrades can move the bundled CLI (for example, from
+    // Codex.app to ChatGPT.app). Fall back to discovery for stale Codex paths
+    // while preserving explicitly configured paths for other executables.
+    if (path.basename(configured).toLowerCase() === "codex") {
+      const candidate = codexCommandCandidates().find(isExecutableFile);
+      if (candidate) return candidate;
+    }
+    return configured;
+  }
   const fromPath = executableFromPath(configured);
   if (fromPath) return fromPath;
   if (configured === "codex") {

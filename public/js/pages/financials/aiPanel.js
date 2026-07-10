@@ -86,6 +86,84 @@ function renderGapReview(payload = {}) {
   </div>`;
 }
 
+function minesweeperVerdictLabel(verdict) {
+  return {
+    PASS: "通过",
+    WARN: "警示",
+    FAIL: "高危",
+    SKIP: "待核验"
+  }[String(verdict || "").toUpperCase()] || verdict || "--";
+}
+
+function minesweeperVerdictClass(verdict) {
+  const key = String(verdict || "").toLowerCase();
+  if (key === "pass") return "pass";
+  if (key === "warn") return "warn";
+  if (key === "fail") return "fail";
+  return "skip";
+}
+
+function minesweeperRiskClass(score) {
+  if (score == null) return "unknown";
+  if (score >= 46) return "very-high";
+  if (score >= 26) return "high";
+  if (score >= 11) return "medium";
+  return "low";
+}
+
+function renderMinesweeper(payload = {}) {
+  const minesweeper = payload.analysis?.minesweeper || payload.minesweeper || null;
+  if (!minesweeper) return "";
+  const rules = Array.isArray(minesweeper.rules) ? minesweeper.rules : [];
+  const problemRules = rules.filter((item) => ["WARN", "FAIL"].includes(String(item.verdict || "").toUpperCase()));
+  const displayRules = (problemRules.length ? problemRules : rules).slice(0, 12);
+  const score = Number.isFinite(Number(minesweeper.riskScore)) ? Number(minesweeper.riskScore) : null;
+  return `<div class="ai-minesweeper-card">
+    <div class="ai-minesweeper-head">
+      <div>
+        <span>财报排雷 / Minesweeper</span>
+        <h3>${escapeHtml(minesweeper.riskLevel || "--")}</h3>
+        <p>${escapeHtml(minesweeper.summary || "已按财报排雷框架做结构化预检。")}</p>
+      </div>
+      <strong class="${minesweeperRiskClass(score)}">${score == null ? "--" : escapeHtml(String(score))}</strong>
+    </div>
+    <div class="ai-minesweeper-grid">
+      <div>
+        <h4>关键雷点</h4>
+        ${renderListHtml(minesweeper.keyFindings || [], "暂无 WARN/FAIL 级别雷点。")}
+      </div>
+      <div>
+        <h4>正面通过项</h4>
+        ${renderListHtml(minesweeper.positiveSignals || [], "暂无可直接通过的排雷项。")}
+      </div>
+      <div>
+        <h4>仍待核验</h4>
+        ${renderListHtml(minesweeper.manualChecks || [], "暂无待核验项。")}
+      </div>
+    </div>
+    ${
+      displayRules.length
+        ? `<details class="ai-minesweeper-details">
+          <summary>查看排雷规则明细</summary>
+          <div class="ai-minesweeper-rules">
+            ${displayRules
+              .map(
+                (item) => `<div class="ai-minesweeper-rule">
+                  <span class="mine-verdict ${minesweeperVerdictClass(item.verdict)}">${escapeHtml(minesweeperVerdictLabel(item.verdict))}</span>
+                  <strong>${escapeHtml(item.id || "")} ${escapeHtml(item.name || "")}</strong>
+                  <p>${escapeHtml(item.detail || "")}</p>
+                  ${item.evidence?.length ? `<small>证据：${escapeHtml(item.evidence.join("；"))}</small>` : ""}
+                  ${item.missingEvidence?.length ? `<small>缺口：${escapeHtml(item.missingEvidence.join("；"))}</small>` : ""}
+                </div>`
+              )
+              .join("")}
+          </div>
+        </details>`
+        : ""
+    }
+  </div>`;
+}
+
 function bindRerunButton(onRerun) {
   $("#rerun-financial-ai")?.addEventListener("click", () => onRerun?.(true));
 }
@@ -159,6 +237,7 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
     </div>
     <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
     <div class="ai-overall">${escapeHtml(analysis.overall || "")}</div>
+    ${renderMinesweeper(payload)}
     ${renderGapReview(payload)}
     ${renderEvidenceCoverage(payload.evidencePackage)}
     <div class="ai-analysis-grid">

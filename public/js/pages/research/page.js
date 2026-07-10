@@ -260,6 +260,45 @@ function renderResearchTarget(item) {
   </article>`;
 }
 
+function targetValuationScore(item = {}) {
+  const value = Number(item.criteriaScores?.valuation);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function targetTotalScore(item = {}) {
+  const value = Number(item.score);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function isUndervaluedResearchTarget(item = {}) {
+  const valuation = targetValuationScore(item);
+  const level = `${item.recommendationLevel || ""} ${item.valuationView || ""} ${item.logic || ""}`;
+  if (/不低估|未确认低估|不能证明低估|估值[^，。；;]*不足|估值证据缺失|估值[^，。；;]*偏高|估值已充分|不便宜/.test(level)) {
+    return false;
+  }
+  if (valuation >= 60) return true;
+  return /低估候选|价值低估|估值合理|估值分位较低|估值低于同业|PEG不高/.test(level);
+}
+
+function sortResearchTargets(a = {}, b = {}) {
+  const valuationDiff = targetValuationScore(b) - targetValuationScore(a);
+  if (valuationDiff) return valuationDiff;
+  return targetTotalScore(b) - targetTotalScore(a);
+}
+
+function renderResearchTargetGrid(items = [], emptyText = "暂无明确标的。") {
+  const list = Array.isArray(items) ? items : [];
+  return `<div class="research-card-grid">
+    ${list.map(renderResearchTarget).join("") || `<div class="empty-cell">${escapeHtml(emptyText)}</div>`}
+  </div>`;
+}
+
+function researchTargetsEmptyMessage(analysis = {}) {
+  const industries = Array.isArray(analysis.hotIndustries) ? analysis.hotIndustries : [];
+  if (!industries.length) return "本轮没有识别出公司级研究标的。";
+  return "本轮已识别景气行业，但旧结果没有返回公司级标的。点击“按原计划补搜标的”后，系统会围绕这些行业强制补搜上市公司、财报/订单与估值证据。";
+}
+
 function researchJobStatusLabel(status) {
   return {
     planning: "正在制定调研计划",
@@ -325,6 +364,119 @@ function renderResearchProgress(events = []) {
         .join("")}
     </ol>
   </div>`;
+}
+
+function researchEditableText(value) {
+  return Array.isArray(value) ? value.join("\n") : String(value || "");
+}
+
+function researchEditableItems(value) {
+  return String(value || "")
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function renderResearchPlanTopicEditor(topic = {}) {
+  return `<article class="research-plan-editor-topic">
+    <div class="research-plan-editor-topic-head">
+      <strong>调研主题</strong>
+      <button class="ghost-button research-plan-topic-remove" type="button">移除</button>
+    </div>
+    <label>
+      <span>主题名称</span>
+      <input data-plan-topic-field="name" type="text" value="${escapeHtml(topic.name || "")}" placeholder="例：物理 AI 近期热点自动发现" />
+    </label>
+    <label>
+      <span>优先级</span>
+      <input data-plan-topic-field="priority" type="text" value="${escapeHtml(topic.priority || "")}" placeholder="最高 / 高 / 中" />
+    </label>
+    <label class="wide">
+      <span>调研理由</span>
+      <textarea data-plan-topic-field="rationale" rows="3" placeholder="说明为什么要查这个方向">${escapeHtml(topic.rationale || "")}</textarea>
+    </label>
+    <label class="wide">
+      <span>搜索词（一行一个）</span>
+      <textarea data-plan-topic-field="queries" rows="5" placeholder="每行一个搜索词">${escapeHtml(researchEditableText(topic.queries))}</textarea>
+    </label>
+    <label class="wide">
+      <span>预期证据（一行一个）</span>
+      <textarea data-plan-topic-field="expectedEvidence" rows="4" placeholder="每行一个需要验证的证据">${escapeHtml(researchEditableText(topic.expectedEvidence))}</textarea>
+    </label>
+  </article>`;
+}
+
+function renderEditableResearchPlan(plan = {}) {
+  const topics = Array.isArray(plan.searchTopics) ? plan.searchTopics : [];
+  return `<section class="research-agent-plan research-plan-editor">
+    <div class="ai-evidence-title">
+      <h3>调研计划</h3>
+      <span>可编辑后确认</span>
+    </div>
+    <p class="muted">确认前可以直接修改计划。搜索词和预期证据按“一行一个”填写，点击确认后会按编辑后的计划执行。</p>
+    <div class="research-plan-editor-meta">
+      <label>
+        <span>计划摘要</span>
+        <textarea data-plan-field="summary" rows="3">${escapeHtml(plan.summary || "")}</textarea>
+      </label>
+      <label>
+        <span>调研目标</span>
+        <textarea data-plan-field="researchGoal" rows="3">${escapeHtml(plan.researchGoal || "")}</textarea>
+      </label>
+    </div>
+    <div class="research-plan-editor-toolbar">
+      <strong>主题与搜索入口</strong>
+      <button class="secondary-button" id="add-research-plan-topic" type="button">新增主题</button>
+    </div>
+    <div class="research-plan-editor-topics">
+      ${topics.map((topic) => renderResearchPlanTopicEditor(topic)).join("") || renderResearchPlanTopicEditor()}
+    </div>
+    <div class="research-plan-editor-meta compact">
+      <label>
+        <span>来源策略（一行一个）</span>
+        <textarea data-plan-field="sourcePlan" rows="4">${escapeHtml(researchEditableText(plan.sourcePlan))}</textarea>
+      </label>
+      <label>
+        <span>验证清单（一行一个）</span>
+        <textarea data-plan-field="validationChecklist" rows="4">${escapeHtml(researchEditableText(plan.validationChecklist))}</textarea>
+      </label>
+      <label>
+        <span>计划风险（一行一个）</span>
+        <textarea data-plan-field="risks" rows="4">${escapeHtml(researchEditableText(plan.risks))}</textarea>
+      </label>
+    </div>
+  </section>`;
+}
+
+function collectEditedResearchPlan() {
+  const editor = document.querySelector(".research-plan-editor");
+  const fallback = state.researchJob?.plan || {};
+  if (!editor) return fallback;
+  const fieldValue = (name) => editor.querySelector(`[data-plan-field="${name}"]`)?.value?.trim() || "";
+  const listFieldValue = (name) => researchEditableItems(editor.querySelector(`[data-plan-field="${name}"]`)?.value || "");
+  const searchTopics = Array.from(editor.querySelectorAll(".research-plan-editor-topic"))
+    .map((topicNode) => {
+      const topicField = (name) => topicNode.querySelector(`[data-plan-topic-field="${name}"]`)?.value?.trim() || "";
+      const topicList = (name) => researchEditableItems(topicNode.querySelector(`[data-plan-topic-field="${name}"]`)?.value || "");
+      return {
+        name: topicField("name"),
+        priority: topicField("priority"),
+        rationale: topicField("rationale"),
+        queries: topicList("queries"),
+        expectedEvidence: topicList("expectedEvidence")
+      };
+    })
+    .filter((topic) => topic.name || topic.rationale || topic.queries.length || topic.expectedEvidence.length);
+  return {
+    ...fallback,
+    summary: fieldValue("summary") || fallback.summary || "",
+    researchGoal: fieldValue("researchGoal") || fallback.researchGoal || "",
+    searchTopics,
+    sourcePlan: listFieldValue("sourcePlan"),
+    validationChecklist: listFieldValue("validationChecklist"),
+    risks: listFieldValue("risks"),
+    userConfirmationQuestion: fallback.userConfirmationQuestion || "请确认是否按以上计划执行调研。"
+  };
 }
 
 function renderResearchPlan(plan = {}) {
@@ -399,6 +551,16 @@ function renderResearchVerification(verification = null) {
 function attachResearchJobActions(job) {
   $("#approve-research-plan")?.addEventListener("click", () => approveResearchPlan(job.id));
   $("#revise-research-plan")?.addEventListener("click", () => reviseResearchPlan(job.id));
+  $("#retry-research-job")?.addEventListener("click", () => retryResearchJob(job.id));
+  const topicsContainer = document.querySelector(".research-plan-editor-topics");
+  $("#add-research-plan-topic")?.addEventListener("click", () => {
+    topicsContainer?.insertAdjacentHTML("beforeend", renderResearchPlanTopicEditor());
+  });
+  topicsContainer?.addEventListener("click", (event) => {
+    const removeButton = event.target.closest(".research-plan-topic-remove");
+    if (!removeButton) return;
+    removeButton.closest(".research-plan-editor-topic")?.remove();
+  });
 }
 
 function renderResearchJob(job) {
@@ -411,16 +573,25 @@ function renderResearchJob(job) {
       verification: job.verification || job.result.verification,
       events: job.events || [],
       jobId: job.id,
+      canRetry: Boolean(job.canRetry),
       cache: job.cache === "latest" ? "latest" : job.result.cache
     });
     return;
   }
   if ((job.status === "disabled" || job.status === "error") && job.result) {
-    renderResearchResult({ ...job.result, events: job.events || [], jobId: job.id });
+    renderResearchResult({
+      ...job.result,
+      events: job.events || [],
+      jobId: job.id,
+      jobStatus: job.status,
+      jobMessage: job.message,
+      canRetry: Boolean(job.canRetry)
+    });
     return;
   }
   const canApprove = job.status === "awaiting_approval";
   const isBusy = ["planning", "running", "verifying"].includes(job.status);
+  const canRetry = Boolean(job.canRetry);
   panel.innerHTML = `<section class="ai-analysis-card research-result-card">
     <div class="ai-analysis-header">
       <div>
@@ -429,11 +600,12 @@ function renderResearchJob(job) {
       </div>
       <div class="ai-analysis-actions">
         <small>${escapeHtml(job.provider || "AI")} · ${escapeHtml(job.model || "")} · ${escapeHtml(job.id || "")}</small>
+        ${canRetry ? '<button class="secondary-button" id="retry-research-job" type="button">按原计划重试</button>' : ""}
       </div>
     </div>
     ${job.message ? `<p class="${job.status === "error" ? "bad" : "muted"}">${escapeHtml(job.message)}</p>` : ""}
     ${renderResearchProgress(job.events || [])}
-    ${job.plan ? renderResearchPlan(job.plan) : '<div class="empty-cell">正在生成计划...</div>'}
+    ${job.plan ? (canApprove ? renderEditableResearchPlan(job.plan) : renderResearchPlan(job.plan)) : '<div class="empty-cell">正在生成计划...</div>'}
     ${
       canApprove
         ? `<div class="research-agent-approval">
@@ -502,6 +674,11 @@ function renderResearchResult(payload) {
   const providerLabel = payload.provider === "codex" ? "Codex" : payload.provider === "openai" ? "OpenAI" : "AI";
   const cacheLabel = payload.cache === "hit" ? "缓存" : payload.cache === "latest" ? "上次结果" : "新分析";
   const title = payload.focus || (payload.autoDiscover ? "自动发现资料" : "综合资料");
+  const canRetryJob = payload.canRetry && payload.jobId;
+  const targets = Array.isArray(analysis.targets) ? analysis.targets : [];
+  const retryButtonLabel = targets.length ? "按原计划补搜" : "按原计划补搜标的";
+  const undervaluedTargets = targets.filter(isUndervaluedResearchTarget).sort(sortResearchTargets);
+  const watchTargets = targets.filter((item) => !isUndervaluedResearchTarget(item)).sort((a, b) => targetTotalScore(b) - targetTotalScore(a));
   panel.innerHTML = `<section class="ai-analysis-card research-result-card">
     <div class="ai-analysis-header">
       <div>
@@ -510,9 +687,15 @@ function renderResearchResult(payload) {
       </div>
       <div class="ai-analysis-actions">
         <small>${providerLabel} · ${escapeHtml(payload.model || "")} · ${cacheLabel} · ${escapeHtml(formatDateTime(payload.generatedAt))}</small>
+        ${canRetryJob ? `<button class="secondary-button" id="retry-research-job" type="button">${retryButtonLabel}</button>` : ""}
         <button class="secondary-button" id="rerun-research" type="button">重新分析</button>
       </div>
     </div>
+    ${
+      payload.jobStatus === "error" || payload.jobStatus === "disabled"
+        ? `<p class="bad">任务失败：${escapeHtml(payload.jobMessage || "可沿用原计划重试，或重新分析生成新任务。")}</p>`
+        : ""
+    }
     <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
     ${payload.discoveryNote ? `<p class="ai-data-quality">${escapeHtml(payload.discoveryNote)}</p>` : ""}
     ${renderResearchLoopSummary(payload)}
@@ -533,13 +716,20 @@ function renderResearchResult(payload) {
       ${(analysis.hotIndustries || []).map(renderResearchIndustry).join("") || '<div class="empty-cell">暂无明确景气行业。</div>'}
     </div>
     <div class="research-section-title">
-      <h2>推荐候选标的</h2>
-      <span>${(analysis.targets || []).length} 个</span>
+      <h2>低估候选标的</h2>
+      <span>${undervaluedTargets.length} 个</span>
     </div>
-    <p class="research-section-note">按五项评分做快速筛选，并按业绩、新品/新市场、天花板、供需瓶颈、计算器测算、管理层、机构/筹码七项验证；仅作研究候选，不构成买卖建议。</p>
-    <div class="research-card-grid">
-      ${(analysis.targets || []).map(renderResearchTarget).join("") || '<div class="empty-cell">暂无明确标的。</div>'}
+    <p class="research-section-note">优先展示 valuation>=60 或有明确低估/估值合理证据的标的。仍需结合业绩、新品/新市场、天花板、供需瓶颈、计算器测算、管理层、机构/筹码七项验证；仅作研究候选，不构成买卖建议。</p>
+    ${renderResearchTargetGrid(
+      undervaluedTargets,
+      "本轮没有找到估值证据足够的低估候选；已在证据缺口中提示继续补搜低估、滞涨、二线龙头或估值分位较低的替代标的。"
+    )}
+    <div class="research-section-title">
+      <h2>高景气观察标的</h2>
+      <span>${watchTargets.length} 个</span>
     </div>
+    <p class="research-section-note">这些标的可能能证明产业景气或龙头地位，但估值低估证据不足，适合作为产业锚点或观察对象，不应与低估候选混在一起。</p>
+    ${renderResearchTargetGrid(watchTargets, researchTargetsEmptyMessage(analysis))}
     <div class="ai-analysis-grid">
       ${renderAiSection("证据缺口", analysis.evidenceGaps)}
       ${renderAiSection("风险与反证", analysis.risks)}
@@ -547,6 +737,7 @@ function renderResearchResult(payload) {
     </div>
     <p class="ai-disclaimer">${escapeHtml(analysis.disclaimer || "本页面只做资料归纳，不构成投资建议。")}</p>
   </section>`;
+  $("#retry-research-job")?.addEventListener("click", () => retryResearchJob(payload.jobId));
   $("#rerun-research")?.addEventListener("click", () => loadResearchAnalysis(true, { autoDiscover: Boolean(payload.autoDiscover) }));
 }
 
@@ -647,11 +838,23 @@ function watchResearchJob(id) {
 
 async function approveResearchPlan(jobId) {
   researchHasUserAction = true;
+  const plan = collectEditedResearchPlan();
+  if (!Array.isArray(plan.searchTopics) || !plan.searchTopics.length) {
+    setStatus("#research-status", "请至少保留一个调研主题或新增主题后再确认。", "error");
+    return;
+  }
+  const queryCount = plan.searchTopics.reduce((sum, topic) => sum + (Array.isArray(topic.queries) ? topic.queries.length : 0), 0);
+  if (!queryCount) {
+    setStatus("#research-status", "请至少填写一个搜索词后再确认。", "error");
+    return;
+  }
   setResearchButtonsBusy(true);
   setStatus("#research-status", "已确认计划，开始搜索和抓取资料...");
   try {
     const job = await fetchJson(`/api/research/jobs/${encodeURIComponent(jobId)}/approve`, {
-      method: "POST"
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan })
     });
     state.researchJob = job;
     renderResearchJob(job);
@@ -682,6 +885,25 @@ async function reviseResearchPlan(jobId) {
   } catch (error) {
     renderResearchResult({ status: "error", message: error.message });
     setStatus("#research-status", `重做计划失败：${error.message}`, "error");
+    setResearchButtonsBusy(false);
+  }
+}
+
+async function retryResearchJob(jobId) {
+  if (!jobId) return;
+  researchHasUserAction = true;
+  setResearchButtonsBusy(true, true);
+  setStatus("#research-status", "正在沿用已确认计划重试任务...");
+  try {
+    const job = await fetchJson(`/api/research/jobs/${encodeURIComponent(jobId)}/retry`, {
+      method: "POST"
+    });
+    state.researchJob = job;
+    renderResearchJob(job);
+    updateResearchStatusFromJob(job);
+    if (researchJobIsActive(job)) watchResearchJob(job.id);
+  } catch (error) {
+    setStatus("#research-status", `重试失败：${error.message}`, "error");
     setResearchButtonsBusy(false);
   }
 }

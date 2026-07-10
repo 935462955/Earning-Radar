@@ -3,7 +3,8 @@ const path = require("node:path");
 
 const {
   RESEARCH_DISCOVERY_RESULT_LIMIT,
-  RESEARCH_DISCOVERY_FETCH_LIMIT
+  RESEARCH_DISCOVERY_FETCH_LIMIT,
+  RESEARCH_DEFAULT_LOOKBACK_DAYS
 } = require("../../config/serviceSettings");
 const { CACHE_DIR } = require("../../config/runtime");
 const { mapLimit } = require("../../core/async");
@@ -71,8 +72,11 @@ async function readPersistedResearchJobCache(name) {
 
 function publicResearchJob(job) {
   if (!job) return null;
-  const { promise, ...payload } = job;
-  return payload;
+  const { promise, canRetry, ...payload } = job;
+  return {
+    ...payload,
+    canRetry: ["ok", "error", "disabled"].includes(payload.status) && Boolean(researchRetryPlan(payload))
+  };
 }
 
 function researchJobIsActive(status) {
@@ -179,7 +183,8 @@ function researchJobSummary(job) {
     targets: Array.isArray(analysis.targets)
       ? analysis.targets.slice(0, 5).map((item) => item?.name || item?.symbol).filter(Boolean)
       : [],
-    eventCount: Array.isArray(job.events) ? job.events.length : 0
+    eventCount: Array.isArray(job.events) ? job.events.length : 0,
+    canRetry: ["ok", "error", "disabled"].includes(job.status) && Boolean(researchRetryPlan(job))
   };
 }
 
@@ -312,6 +317,62 @@ function normalizeResearchJobInput(input = {}) {
   };
 }
 
+function normalizeResearchPlanString(value, fallback = "", maxLength = 2000) {
+  const text = String(value ?? fallback ?? "").replace(/\s+/g, " ").trim();
+  return text.slice(0, maxLength);
+}
+
+function normalizeResearchPlanStringArray(value, fallback = [], limit = 40) {
+  const rawItems = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split(/\r?\n/)
+      : Array.isArray(fallback)
+        ? fallback
+        : [];
+  return [...new Set(rawItems.map((item) => normalizeResearchPlanString(item, "", 600)).filter(Boolean))].slice(0, limit);
+}
+
+function normalizeResearchPlanOverride(plan, fallback = {}) {
+  if (!plan || typeof plan !== "object") return fallback;
+  const rawTopics = Array.isArray(plan.searchTopics) ? plan.searchTopics : fallback.searchTopics;
+  const searchTopics = (Array.isArray(rawTopics) ? rawTopics : [])
+    .map((topic, index) => {
+      const queries = normalizeResearchQueries(
+        Array.isArray(topic?.queries)
+          ? topic.queries
+          : typeof topic?.queries === "string"
+            ? topic.queries.split(/\r?\n/)
+            : [],
+        RESEARCH_PLAN_QUERY_LIMIT
+      );
+      const expectedEvidence = normalizeResearchPlanStringArray(topic?.expectedEvidence, [], 20);
+      return {
+        name: normalizeResearchPlanString(topic?.name, `调研主题 ${index + 1}`, 120),
+        rationale: normalizeResearchPlanString(topic?.rationale, "", 1200),
+        queries,
+        expectedEvidence,
+        priority: normalizeResearchPlanString(topic?.priority, "中", 40)
+      };
+    })
+    .filter((topic) => topic.name || topic.rationale || topic.queries.length || topic.expectedEvidence.length);
+  if (!searchTopics.length) return fallback;
+  return {
+    ...fallback,
+    summary: normalizeResearchPlanString(plan.summary, fallback.summary, 2000),
+    researchGoal: normalizeResearchPlanString(plan.researchGoal, fallback.researchGoal, 2000),
+    searchTopics,
+    sourcePlan: normalizeResearchPlanStringArray(plan.sourcePlan, fallback.sourcePlan),
+    validationChecklist: normalizeResearchPlanStringArray(plan.validationChecklist, fallback.validationChecklist),
+    risks: normalizeResearchPlanStringArray(plan.risks, fallback.risks),
+    userConfirmationQuestion: normalizeResearchPlanString(
+      fallback.userConfirmationQuestion || plan.userConfirmationQuestion,
+      "请确认是否按以上计划执行调研。",
+      300
+    )
+  };
+}
+
 function invalidResearchUrlSources(rawUrlValue) {
   return researchUrlInputItems(rawUrlValue)
     .filter((item) => !normalizeResearchUrl(item))
@@ -331,6 +392,83 @@ function researchPlanQueries(plan = {}) {
   const plannedQueries = (Array.isArray(plan.searchTopics) ? plan.searchTopics : [])
     .flatMap((topic) => (Array.isArray(topic?.queries) ? topic.queries : []));
   return normalizeResearchQueries(plannedQueries, RESEARCH_PLAN_QUERY_LIMIT);
+}
+
+function researchInputCanRecoverPlan(input = {}) {
+  return Boolean(
+    input.focus ||
+      input.autoDiscover ||
+      (Array.isArray(input.urls) && input.urls.length) ||
+      input.text ||
+      input.rawUrlValue
+  );
+}
+
+function researchRecoveredPlanQueries(input = {}) {
+  const focus = input.focus || (input.autoDiscover ? "近期高景气行业" : "综合资料");
+  const prefix = input.timeWindow?.queryPrefix || `最近${input.lookbackDays || RESEARCH_DEFAULT_LOOKBACK_DAYS}天`;
+  return normalizeResearchQueries(
+    [
+      `${prefix} ${focus} 景气 行业 订单 供需 上市公司`,
+      `${prefix} ${focus} 财报 业绩预告 高增长 订单 合同负债`,
+      `${prefix} ${focus} 新产品 新市场 客户 出货 量产`,
+      `${prefix} ${focus} 产品供不应求 满产 排队 涨价 库存`,
+      `${prefix} ${focus} 估值 PE PB PS PEG 低估 上市公司`,
+      `${prefix} ${focus} 低估 标的 滞涨 二线龙头 估值分位 高增长`,
+      `${prefix} ${focus} 同行业 估值低 高增长 订单 现金流收益率`,
+      `${prefix} ${focus} 政策 招投标 项目 产业基金`,
+      `${prefix} ${focus} 机构持仓 股东户数 高管增持 调研纪要`
+    ],
+    RESEARCH_PLAN_QUERY_LIMIT
+  );
+}
+
+function buildRecoveredResearchPlan(job = {}) {
+  const input = job.input || {};
+  if (!researchInputCanRecoverPlan(input)) return null;
+  const focus = input.focus || (input.autoDiscover ? "近期高景气行业自动发现" : "综合资料复核");
+  const timeLabel = input.timeWindow?.label || `最近${input.lookbackDays || RESEARCH_DEFAULT_LOOKBACK_DAYS}天`;
+  return {
+    summary: `从失败任务的原始输入恢复调研计划：围绕“${focus}”在${timeLabel}窗口内继续搜索和验证。`,
+    researchGoal:
+      "不重新调用大模型制定计划，直接复用原任务输入生成可执行搜索计划，继续完成资料抓取、汇总、缺口验证和补证。",
+    searchTopics: [
+      {
+        name: `${focus} 景气与标的复核`,
+        priority: "高",
+        rationale: "恢复失败任务的核心调研方向，覆盖行业景气、业绩增长、增长持续性、价值低估和供需瓶颈。",
+        queries: researchRecoveredPlanQueries(input),
+        expectedEvidence: [
+          "行业景气上行、渗透率、价格、订单、库存或资本开支证据",
+          "公司财报、预告、公告或 IR 中的业绩高增和持续性证据",
+          "新品、新市场、客户导入、批量交付或国产替代证据",
+          "满产、排队、涨价、预收/合同负债、交付周期或供给受限证据",
+          "PE/PB/PS/PEG、历史分位、同业比较或现金流收益率等估值证据",
+          "管理层增减持、机构持仓、股东户数、研报覆盖和调研热度证据"
+        ]
+      }
+    ],
+    sourcePlan: [
+      "优先抓取公告、财报、IR/调研纪要、交易所披露、行业协会、政府/政策原文、券商数据页和可信财经媒体。",
+      "搜索摘要只能作为线索，正文/PDF/公告原文优先作为强证据。",
+      "近期资料优先，旧资料只能作为背景。"
+    ],
+    validationChecklist: [
+      "行业景气、业绩涨幅、持续增长、价值低估、供不应求五项必须拆开判断。",
+      "七项龙头验证必须逐项列证据：业绩高增、新产品/新市场、天花板、满产/排队/溢价、计算器测算、管理层、机构/筹码。",
+      "缺证据时继续补搜，不把研报缺失等同于证据缺失。"
+    ],
+    risks: [
+      "恢复计划来自失败任务输入，若原输入过窄，搜索覆盖会受限。",
+      "无法恢复用户未保存的手工编辑计划，只能按已持久化输入继续执行。"
+    ],
+    userConfirmationQuestion: "是否按恢复后的计划继续调研？"
+  };
+}
+
+function researchRetryPlan(job = {}) {
+  if (researchPlanQueries(job.plan).length) return job.plan;
+  return buildRecoveredResearchPlan(job);
 }
 
 function researchUsableSources(sources = []) {
@@ -466,9 +604,13 @@ function researchGapFlags(result = {}, verification = null) {
   const missingPattern = /(不足|缺少|缺口|没有|无法|不能|待验证|未提供|未获取|不均衡|偏弱|普遍不足|需要补|仍需|旧|过时|混杂)/;
   const hasGap = (axisPattern) => axisPattern.test(text) && missingPattern.test(text);
   const targets = Array.isArray(result.analysis?.targets) ? result.analysis.targets : [];
+  const hotIndustries = Array.isArray(result.analysis?.hotIndustries) ? result.analysis.hotIndustries : [];
   const hasLowScore = (field, threshold = 55) =>
     targets.some((target) => Number(target?.criteriaScores?.[field]) > 0 && Number(target.criteriaScores[field]) < threshold);
   return {
+    targetDiscovery:
+      targets.length === 0 &&
+      (hotIndustries.length > 0 || /(标的|上市公司|公司级|候选|龙头)/.test(text)),
     valuation:
       hasGap(/(估值|低估|PE|PB|PS|PEG|EV\/EBITDA|历史分位|同业|市盈率|市净率|现金流收益率)/i) ||
       hasLowScore("valuation", 60),
@@ -489,6 +631,7 @@ function researchGapFlags(result = {}, verification = null) {
 
 function researchGapLabels(flags = {}) {
   const labels = [];
+  if (flags.targetDiscovery) labels.push("公司级候选发现");
   if (flags.valuation) labels.push("估值低估证据");
   if (flags.policy) labels.push("政策原文/项目落地证据");
   if (flags.product) labels.push("生活/产品入口证据");
@@ -508,17 +651,38 @@ function forcedResearchGapQueries(job, result = {}, verification = null, usedQue
   const recent = timeWindow.queryPrefix || `最近${job.input?.lookbackDays || 14}天 ${new Date().toISOString().slice(0, 7)}`;
   const targetTerms = researchTargetQueries(result, 8);
   const industryTerms = researchIndustryQueries(result, 8);
+  const focus = String(job.input?.focus || "").trim();
   const queries = [];
 
+  if (flags.targetDiscovery) {
+    if (focus) {
+      queries.push(`${recent} ${focus} A股 美股 上市公司 产业链 龙头 业绩 订单`);
+      queries.push(`${recent} ${focus} 上市公司 财报 业绩预告 投资者关系 订单 估值`);
+      queries.push(`${recent} ${focus} 低估 滞涨 二线龙头 PE PB PEG 业绩增长`);
+    }
+    for (const industry of industryTerms.slice(0, 6)) {
+      queries.push(`${recent} ${industry} 上市公司 龙头 产业链 受益标的 财报`);
+      queries.push(`${recent} ${industry} A股 美股 业绩预告 订单 中标 合同负债`);
+      queries.push(`${recent} ${industry} 低估 滞涨 二线龙头 PE PB PEG 同业估值`);
+    }
+  }
+
   if (flags.valuation) {
+    if (focus) {
+      queries.push(`${recent} ${focus} 低估 标的 PE PB PS PEG 历史分位 高增长`);
+      queries.push(`${recent} ${focus} 滞涨 二线龙头 业绩增长 订单 低估`);
+      queries.push(`${recent} ${focus} 估值分位 同行业 市值利润 匹配 候选`);
+    }
+    for (const industry of industryTerms.slice(0, 6)) {
+      queries.push(`${recent} ${industry} 低估 标的 PE PB PS PEG 历史分位 高增长`);
+      queries.push(`${recent} ${industry} 滞涨 二线龙头 业绩增长 订单 低估`);
+      queries.push(`${recent} ${industry} 估值分位 同行业 市值利润 匹配 候选`);
+      queries.push(`${recent} ${industry} 现金流收益率 低估 标的 同业比较`);
+    }
     for (const target of targetTerms.slice(0, 6)) {
       queries.push(`${recent} ${target} PE PB PS PEG 历史分位 同业估值 低估`);
       queries.push(`${recent} ${target} 市值 净利润 现金流收益率 估值 同行业 比较`);
       queries.push(`${recent} ${target} 东方财富 同花顺 雪球 估值 市盈率 市净率 市销率`);
-    }
-    for (const industry of industryTerms.slice(0, 4)) {
-      queries.push(`${recent} ${industry} 估值 分位 PE PB PS 同业比较 标的`);
-      queries.push(`${recent} ${industry} 券商行业数据 估值比较 市值利润 匹配`);
     }
   }
 
@@ -663,6 +827,7 @@ function buildResearchPlanContext(input, options = {}) {
       "从财报、调研、交流、投研、券商个股/行业数据、行业数据库和交易所公告观察行业是否处于景气上行、拐点或爆满。",
       "从新闻/政策入口观察政策扶持、产业建设和公司发展是否共振。",
       "优先寻找持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且供不应求/卖方市场的公司。",
+      "高景气龙头如果估值已充分反映，只能作为产业锚或观察标的；必须继续寻找同赛道中估值分位较低、滞涨、业绩开始加速且仍有订单/供需证据的低估候选。",
       "赛道层先验证渗透率 5%-25% 甜蜜点、技术/市场/需求/价格四类拐点和赛道红线。",
       "细分层优先寻找供给扩张慢、认证壁垒高、需求刚性、可量化测算的瓶颈环节。",
       "最终推荐标的需要按行业景气、业绩涨幅、增长持续性、估值低估、供不应求五项拆开评分，并额外按七项龙头验证逐条给证据：业绩超高增速、新产品/新市场、大天花板、满产/排队/溢价、计算器测算、管理层验证、机构/筹码验证；缺证据必须安排补搜。"
@@ -673,6 +838,7 @@ function buildResearchPlanContext(input, options = {}) {
       "优先搜索多源资料：公司公告/财报/IR、交易所/SEC/巨潮、券商个股数据、券商行业数据、行业协会、政府统计、政策原文、招投标/项目建设和可信财经媒体；券商研报只是其中一种来源。",
       "搜索查询要可执行、具体、覆盖行业词、时间范围和证据方向。",
       "计划里必须安排用于验证推荐标的的搜索：业绩高增、订单/供需/价格/产能、估值低估/同业估值、增长持续性、管理层增减持、机构持仓/股东户数/研报覆盖。",
+      "计划里必须安排低估候选补搜：围绕高景气行业搜索低估、滞涨、二线龙头、估值分位、PE/PB/PS/PEG、同业比较、现金流收益率和市值利润匹配，避免只返回已经充分定价的热门龙头。",
       "估值、供需、行业景气、政策和公司级验证不能因为没有研报就判缺失；必须先尝试用公告、券商数据页、行业数据库、政府/协会、财经新闻等替代来源补证。",
       "计划里必须安排近期补证；2024/2023 资料只能作为背景，不应替代当前窗口内的政策、供需、估值和公司级证据。",
       "后续执行阶段会抓取正文/PDF；搜索摘要只能作为线索，不能作为强证据。"
@@ -1181,13 +1347,58 @@ async function getLatestResearchJob() {
   };
 }
 
-async function approveResearchJob(id) {
+async function approveResearchJob(id, planOverride = null) {
   const job = await loadResearchJob(id);
   if (!job) return null;
   if (job.status !== "awaiting_approval") {
     return publicResearchJob(job);
   }
-  updateResearchJob(job, { status: "running", stage: "search", approvedAt: new Date().toISOString() }, "用户确认计划，开始执行");
+  let editedPlan = normalizeResearchPlanOverride(planOverride, job.plan);
+  if (!researchPlanQueries(editedPlan).length && researchPlanQueries(job.plan).length) {
+    editedPlan = job.plan;
+  }
+  updateResearchJob(
+    job,
+    { status: "running", stage: "search", approvedAt: new Date().toISOString(), plan: editedPlan },
+    planOverride ? "用户确认编辑后的计划，开始执行" : "用户确认计划，开始执行"
+  );
+  job.promise = runApprovedResearchJob(job);
+  return publicResearchJob(job);
+}
+
+async function retryResearchJob(id) {
+  const job = await loadResearchJob(id);
+  if (!job) return null;
+  if (researchJobIsActive(job.status)) {
+    return publicResearchJob(job);
+  }
+  if (!["ok", "error", "disabled"].includes(job.status)) {
+    return publicResearchJob(job);
+  }
+  const wasCompleted = job.status === "ok";
+  const hadReusablePlan = researchPlanQueries(job.plan).length > 0;
+  const retryPlan = researchRetryPlan(job);
+  if (!researchPlanQueries(retryPlan).length) {
+    updateResearchJob(job, { message: "没有可复用的计划或原始输入，请重新制定计划。" }, "重试失败：缺少可复用计划");
+    return publicResearchJob(job);
+  }
+  updateResearchJob(
+    job,
+    {
+      status: "running",
+      stage: "search",
+      message: "",
+      plan: retryPlan,
+      result: null,
+      verification: null,
+      retryStartedAt: new Date().toISOString()
+    },
+    wasCompleted
+      ? "沿用已确认计划补搜并重新分析"
+      : hadReusablePlan
+        ? "沿用已确认计划重试任务"
+        : "从原始输入恢复计划并重试任务"
+  );
   job.promise = runApprovedResearchJob(job);
   return publicResearchJob(job);
 }
@@ -1217,5 +1428,6 @@ module.exports = {
   getLatestResearchJob,
   listResearchJobs,
   approveResearchJob,
+  retryResearchJob,
   reviseResearchJob
 };

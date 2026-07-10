@@ -5,6 +5,7 @@ const {
   getLatestResearchJob,
   listResearchJobs,
   approveResearchJob,
+  retryResearchJob,
   reviseResearchJob
 } = require("./jobs");
 
@@ -15,5 +16,6 @@ module.exports = {
   getLatestResearchJob,
   listResearchJobs,
   approveResearchJob,
+  retryResearchJob,
   reviseResearchJob
 };

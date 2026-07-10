@@ -50,7 +50,7 @@ function renderCheck(item = {}) {
       <div class="leader-check-detail">
         <h4>已有证据</h4>
         ${list(item.evidence, "暂无直接证据。")}
-        <h4>待补证据</h4>
+        <h4>自动补证后仍缺/待验证</h4>
         ${list(item.missingEvidence, "暂无明显缺口。")}
         ${
           Array.isArray(item.risks) && item.risks.length

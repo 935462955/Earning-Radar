@@ -11,6 +11,7 @@ const {
   getLatestResearchJob,
   listResearchJobs,
   approveResearchJob,
+  retryResearchJob,
   reviseResearchJob
 } = require("../features/research");
 const { getChineseTranslation } = require("../features/translation");
@@ -154,13 +155,19 @@ async function route(req, res) {
         return;
       }
       if (action === "approve" && req.method === "POST") {
-        const job = await approveResearchJob(jobId);
+        const body = await readRequestJson(req, 512 * 1024);
+        const job = await approveResearchJob(jobId, body.plan || null);
         sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
         return;
       }
       if (action === "revise" && req.method === "POST") {
         const body = await readRequestJson(req, 512 * 1024);
         const job = await reviseResearchJob(jobId, body.feedback || "");
+        sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
+        return;
+      }
+      if (action === "retry" && req.method === "POST") {
+        const job = await retryResearchJob(jobId);
         sendJson(res, job ? 200 : 404, job || { error: "Research job not found" });
         return;
       }

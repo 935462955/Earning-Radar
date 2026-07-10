@@ -70,7 +70,7 @@ AI_ANALYSIS_PROVIDER="openai" OPENAI_API_KEY="你的 key" OPENAI_MODEL="gpt-4.1-
 ```json
 {
   "codex": {
-    "command": "/Applications/Codex.app/Contents/Resources/codex"
+    "command": "/Applications/ChatGPT.app/Contents/Resources/codex"
   }
 }
 ```

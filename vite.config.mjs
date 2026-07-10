@@ -44,7 +44,9 @@ export default defineConfig({
         ashare: page("ashare.html"),
         ashareCalendar: page("ashare-calendar.html"),
         financials: page("financials.html"),
-        research: page("research.html")
+        watchlist: page("watchlist.html"),
+        research: page("research.html"),
+        researchHistory: page("research-history.html")
       }
     }
   }

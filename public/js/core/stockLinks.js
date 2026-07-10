@@ -16,18 +16,27 @@ function domesticUsStockLinks(symbol) {
   ];
 }
 
-export function primaryStockUrl(item, market = currentMarket()) {
-  if (market === "us") return domesticUsStockLinks(item.symbol)[0].url;
-  return item.stockUrl || "#";
+function ashareStockUrl(symbol) {
+  const code = String(symbol || "").replace(/\D/g, "").slice(0, 6);
+  if (!code) return "";
+  const prefix = code.startsWith("6") ? "sh" : code.startsWith("8") || code.startsWith("4") || code.startsWith("9") ? "bj" : "sz";
+  return `https://quote.eastmoney.com/${prefix}${code}.html`;
 }
 
-export function stockLinksHtml(item) {
-  const links = currentMarket() === "us"
+export function primaryStockUrl(item, market = currentMarket()) {
+  if (market === "us") return domesticUsStockLinks(item.symbol)[0].url;
+  return item.stockUrl || ashareStockUrl(item.symbol) || "#";
+}
+
+export function stockLinksHtml(item, market = currentMarket()) {
+  const links = market === "us"
     ? domesticUsStockLinks(item.symbol)
     : item.stockLinks?.length
     ? item.stockLinks
     : item.stockUrl
       ? [{ label: "股票页", url: item.stockUrl }]
+      : ashareStockUrl(item.symbol)
+        ? [{ label: "股票页", url: ashareStockUrl(item.symbol) }]
       : [];
   return links
     .filter((link) => link.url)
