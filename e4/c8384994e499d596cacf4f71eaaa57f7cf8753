@@ -1,0 +1,195 @@
+README.md
+  s_03540641858c71::t_5209b159cf5901 14,20-21,35-40,108,200-203
+config/ai.example.json
+  s_03540641858c71::t_3c073de3b86773 11,15
+docs/code-map.md
+  s_03540641858c71::t_e2ccbbc74e70ae 90,104-106,145,155,174-175,193-194
+package.json
+  s_03540641858c71::t_1d9bd8e53372f9 8,11
+public/ashare-calendar.html
+  s_f40c30dad69ea2::t_6236996d81405c 21-22
+public/ashare.html
+  s_f40c30dad69ea2::t_4ff4906ad41104 21-22
+public/calendar.html
+  s_f40c30dad69ea2::t_bf9fb9464c51cc 21-22
+public/financials.html
+  s_03540641858c71::t_d9efa47fe3db95 22-23,39-41,67
+public/hk-calendar.html
+  s_d11804a337f08a::t_50aa514e750c1c 1-41
+public/hk.html
+  s_d11804a337f08a::t_c3bbad7b7b9b1e 1-76
+public/index.html
+  s_f40c30dad69ea2::t_de60f3f0b045e9 21-22
+public/js/core/api.js
+  s_03540641858c71::t_2280f3d8a30e24 3-29
+public/js/core/market.js
+  s_f40c30dad69ea2::t_c4323743e5ef66 9-12,14,18,22,26
+public/js/core/stockLinks.js
+  s_f40c30dad69ea2::t_f08dcb1a803bd4 26-30,33,39-41
+public/js/core/watchlist.js
+  s_f40c30dad69ea2::t_d8dbdca8926313 8
+public/js/pages/calendar/page.js
+  s_d11804a337f08a::t_f9d98893f527e8 9-10,180,226,231,278-279
+public/js/pages/financials/aiPanel.js
+  s_1607f9a43f95c2::t_8b674aaa5ae5d3 45-76,87,98,111-112,115,204-383,394,399,402,429,455,480-527
+public/js/pages/financials/helpers.js
+  s_03540641858c71::t_d7a68ada142af8 4-7,64-69,77,143-145,158-159
+public/js/pages/financials/leaderValidation.js
+  s_03540641858c71::t_9a159738dda575 29-158,172,181,219,221
+public/js/pages/financials/page.js
+  s_03540641858c71::t_b8f8a95ad3b1b9 6,30-66,113-119,140-143,165,171-175,178,198-223,227,233-237,240,242,244,250-265,293,312
+public/js/pages/ranking/diagnostics.js
+  s_f40c30dad69ea2::t_09653239582afc 58-60,75-78
+public/js/pages/ranking/page.js
+  s_f40c30dad69ea2::t_a2bab4c40e9f87 6,172-173,288
+public/js/pages/ranking/table.js
+  s_f40c30dad69ea2::t_6af4d5b1b75269 39-40,86
+public/js/pages/research/page.js
+  s_9790dff28f5047::t_1fde71ccebf672 337
+public/js/pages/watchlist/page.js
+  s_f40c30dad69ea2::t_aa2d1cf4467e73 16
+public/research-history.html
+  s_f40c30dad69ea2::t_f349d653324db3 21-22
+public/research.html
+  s_f40c30dad69ea2::t_3a7942de36d4f5 21-22
+public/styles.css
+  s_dcd2f0f39e2324::t_cef598fea37f68 1608-1885,2762-2862,2915,2919,2937-2938,2946-2985,3034-3056,3108-3164,3294-3310,3664,3668,3678-3679,3694-3697
+public/watchlist.html
+  s_f40c30dad69ea2::t_629c939f1c06a0 21-22
+scripts/dev.js
+  s_03540641858c71::t_1a7a4345e2c7c5 12-14,16-19,27,29,38-135,139,150-159
+server.js
+  s_03540641858c71::t_45f41fc9f284c3 5,8-9,14-23
+src/clients/eastmoney.js
+  s_f40c30dad69ea2::t_6fd15baed88220 66-79,148
+src/clients/web.js
+  s_03540641858c71::t_75c9b788692abc 6-12,145-178,181-189,253-254
+src/features/analysis/cache.js
+  s_03540641858c71::t_12cf315cf50fc1 14,18,22,44
+src/features/analysis/codexCli.js
+  s_03540641858c71::t_ccbac688af47df 7-8,81,90,120-133,141-143
+src/features/analysis/context.js
+  s_03540641858c71::t_b9978386ee6bc8 8-10,259,261,287,291-295,297-298,301-302,306,331-463,482-493,498-501,570
+src/features/analysis/evidence.js
+  s_03540641858c71::t_b79ab2babb6529 63
+src/features/analysis/externalContext.js
+  s_03540641858c71::t_bb296015149643 140
+src/features/analysis/externalWeb.js
+  s_03540641858c71::t_39a4c991ab2ecf 75-97,100-142,146-148,381,463-464,490-523,525,536-543,553,555-563,567,574-584,602,604-628,642,655
+src/features/analysis/industryAdapters.js
+  s_1607f9a43f95c2::t_b6f621afca89b3 1-341
+src/features/analysis/providers.js
+  s_03540641858c71::t_af3285ed79182b 47-50,54-63,103,110-118,161-163,166,168,175,177-178,215,221,226-227,240-241,285-287,303,345,351,356,369,413-415,462,473,486,530-532,576,587,600,658-661
+src/features/calendar/hk.js
+  s_d11804a337f08a::t_b4c97591909781 1-92
+src/features/calendar/index.js
+  s_f40c30dad69ea2::t_3601d6e7aefe1f 3,7-8
+src/features/companyProfiles/index.js
+  s_f40c30dad69ea2::t_be4a29c5d03bf6 1,5-6
+src/features/companyProfiles/service.js
+  s_f40c30dad69ea2::t_6b865b33468a59 2,15,238-284,290-292
+src/features/financials/analysisGaps.js
+  s_03540641858c71::t_586413e9db1b39 2,149-155,360-385,402,410,414,423
+src/features/financials/analysisProgress.js
+  s_03540641858c71::t_1a4969ff47c7fe 1-255
+src/features/financials/analysisService.js
+  s_03540641858c71::t_87202f21f46550 5-6,27,32,42,45-48,62-177,186,192-208,219-225,227-256,258-260,263,267,275,278,280-290,305,308-310,319-323,340-352,368-390,398-417,424,447-448,453-456
+src/features/financials/index.js
+  s_03540641858c71::t_27b7c62d344e8c 4-20,23-24
+src/features/hk/market.js
+  s_d11804a337f08a::t_4af77e10cf852c 1-88
+src/features/hk/prices.js
+  s_d11804a337f08a::t_e5df5beeb00184 1-35
+src/features/ranking/hkService.js
+  s_d11804a337f08a::t_8e170940841ea0 1-235
+src/features/ranking/index.js
+  s_f40c30dad69ea2::t_23eadbe22c27b2 4,9-10
+src/features/ranking/reactions.js
+  s_d11804a337f08a::t_6dfd3353cec56c 7,14,18,27-30,38,60
+src/features/research/discovery.js
+  s_03540641858c71::t_2bdf5371c1c367 94-95
+src/features/research/jobs.js
+  s_03540641858c71::t_b0654c85fc8f77 800-802,1203-1209,1249-1253,1267
+src/features/research/service.js
+  s_03540641858c71::t_77458638dc2c32 51
+src/features/research/sourceExtraction.js
+  s_03540641858c71::t_ec6b6d24efb470 195-198,248-249
+src/http/rankingStream.js
+  s_f40c30dad69ea2::t_2d76ac3b2c01f4 1,33-36
+src/http/routes.js
+  s_03540641858c71::t_c6a2659164edfc 3-11,64-67,78-82,91-94,111-118,131,135,138,143-179
+src/http/static.js
+  s_f40c30dad69ea2::t_e6302ee4cd1370 31-32
+test/aiWebResearch.test.js
+  s_03540641858c71::t_b75f243f3d9200 1-18
+test/analysisProgress.test.js
+  s_03540641858c71::t_0247c68f9c75fe 1-71
+test/codexCli.test.js
+  s_03540641858c71::t_70cd93dd7f7b9f 1-31
+test/hkFeatures.test.js
+  s_d11804a337f08a::t_2073a8bff0a829 1-58
+test/industryAdapters.test.js
+  s_03540641858c71::t_63f6bfc5079575 1-82
+test/researchDiscovery.test.js
+  s_9790dff28f5047::t_8b67d562cf3b86 1-36
+vite.config.mjs
+  s_03540641858c71::t_700ab3cde12a2c 33-44,57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "e4c8384994e499d596cacf4f71eaaa57f7cf8753",
+  "prompts": {},
+  "sessions": {
+    "s_03540641858c71": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4a4f-8e1e-78d2-b994-9684279657b0",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_1607f9a43f95c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f55c9-6f6d-7773-ad55-710283773f9a",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_9790dff28f5047": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4ff5-4b91-7f62-a4ad-0235a92898f1",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_d11804a337f08a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4fcf-caa8-7722-ae7e-44f32d1da00e",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_dcd2f0f39e2324": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f55c3-d11d-7963-aec1-264409c686d8",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_f40c30dad69ea2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f4d13-1009-75f1-b80c-61a763d0a7a1",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
