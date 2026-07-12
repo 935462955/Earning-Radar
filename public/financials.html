@@ -19,6 +19,8 @@
         <a href="/calendar.html">美股日历</a>
         <a href="/ashare.html">A股排名</a>
         <a href="/ashare-calendar.html">A股日历</a>
+        <a href="/hk.html">港股排名</a>
+        <a href="/hk-calendar.html">港股日历</a>
         <a href="/watchlist.html">我的自选</a>
         <a href="/research.html">调研雷达</a>
       </nav>
@@ -33,6 +35,9 @@
         <div class="actions">
           <button class="secondary-button" id="analyze-financials" type="button" disabled>
             AI 分析
+          </button>
+          <button class="secondary-button" id="run-financial-minesweeper" type="button" disabled>
+            财报排雷
           </button>
           <button class="secondary-button" id="add-financial-watchlist" type="button" disabled>
             添加到自选
@@ -59,6 +64,7 @@
 
       <section class="status-line" id="financial-status" role="status"></section>
       <section class="financial-ai-panel" id="financial-ai-panel" aria-label="大模型分析" hidden></section>
+      <section class="financial-ai-panel" id="financial-minesweeper-panel" aria-label="财报排雷" hidden></section>
       <section class="financial-charts" id="financial-charts" aria-label="财务图表"></section>
       <div id="financial-table"></div>
     </main>

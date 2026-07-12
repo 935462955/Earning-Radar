@@ -6,7 +6,8 @@ import {
   companyProfilesEndpoint,
   currentMarket,
   financialsUrl,
-  isAshareMarket
+  isAshareMarket,
+  isHkMarket
 } from "../../core/market.js";
 import { state } from "../../core/state.js";
 import { stockLinksHtml } from "../../core/stockLinks.js";
@@ -176,7 +177,7 @@ function renderDayPanel(date) {
           <a href="${escapeHtml(item.nasdaqUrl)}" target="_blank" rel="noreferrer">${escapeHtml(
             item.calendarLabel || "日历页"
           )}</a>
-          <a href="${escapeHtml(financialsUrl(item.symbol, currentMarket(), item.name))}" target="_blank" rel="noreferrer">财务分析</a>
+          ${isHkMarket() ? "" : `<a href="${escapeHtml(financialsUrl(item.symbol, currentMarket(), item.name))}" target="_blank" rel="noreferrer">财务分析</a>`}
         </div>
       </article>`;
       }
@@ -222,12 +223,12 @@ function renderCalendar(payload) {
     const date = `${payload.month}-${String(day).padStart(2, "0")}`;
     const events = payload.byDate[date] || [];
     const hasMegaCap = events.some(isMegaCap);
-    const previewLimit = isAshareMarket() ? 4 : 5;
+    const previewLimit = isAshareMarket() || isHkMarket() ? 4 : 5;
     const preview = events
       .slice(0, previewLimit)
       .map(
         (item) => {
-          const label = isAshareMarket() ? item.name || item.symbol : item.symbol;
+          const label = isAshareMarket() || isHkMarket() ? item.name || item.symbol : item.symbol;
           return `<span class="${isMegaCap(item) ? "is-mega-cap" : ""}" title="${escapeHtml(
             `${item.name || item.symbol} ${item.symbol || ""}`.trim()
           )}">${escapeHtml(label)}</span>`;
@@ -274,6 +275,8 @@ async function loadCalendar(force = false) {
     force
       ? isAshareMarket()
         ? "正在刷新东方财富 A股财报日历..."
+        : isHkMarket()
+          ? "正在刷新港股预计财报发布日期..."
         : "正在刷新 Nasdaq 财报日历..."
       : "正在读取日历..."
   );

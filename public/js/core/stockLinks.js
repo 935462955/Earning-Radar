@@ -23,15 +23,22 @@ function ashareStockUrl(symbol) {
   return `https://quote.eastmoney.com/${prefix}${code}.html`;
 }
 
+function hkStockUrl(symbol) {
+  const code = String(symbol || "").replace(/\D/g, "").slice(-5).padStart(5, "0");
+  return code ? `https://quote.eastmoney.com/hk/${code}.html` : "";
+}
+
 export function primaryStockUrl(item, market = currentMarket()) {
   if (market === "us") return domesticUsStockLinks(item.symbol)[0].url;
-  return item.stockUrl || ashareStockUrl(item.symbol) || "#";
+  return item.stockUrl || (market === "hk" ? hkStockUrl(item.symbol) : ashareStockUrl(item.symbol)) || "#";
 }
 
 export function stockLinksHtml(item, market = currentMarket()) {
   const links = market === "us"
     ? domesticUsStockLinks(item.symbol)
-    : item.stockLinks?.length
+    : market === "hk"
+      ? [{ label: "东财", url: item.stockUrl || hkStockUrl(item.symbol) }]
+      : item.stockLinks?.length
     ? item.stockLinks
     : item.stockUrl
       ? [{ label: "股票页", url: item.stockUrl }]

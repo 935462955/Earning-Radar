@@ -1,4 +1,5 @@
 const { LEADER_CHECKS } = require("./leaderValidation");
+const { buildIndustryResearchPlan } = require("../analysis/industryAdapters");
 
 const DEFAULT_GAP_QUERY_LIMIT = Math.max(
   8,
@@ -145,6 +146,13 @@ function collectGapTexts({ analysis = {}, structuralLeaderValidation = {} }) {
     ...arrayValues(analysis.watchItems),
     ...arrayValues(analysis.leaderValidation?.missingEvidence),
     ...arrayValues(analysis.leaderValidation?.redFlags),
+    ...arrayValues(analysis.leaderValidation?.businessProfile?.missingEvidence),
+    ...arrayValues(analysis.leaderValidation?.keyCatalyst?.missingEvidence),
+    ...arrayValues(analysis.leaderValidation?.keyCatalyst?.risks),
+    ...arrayValues(analysis.leaderValidation?.marketCeilingAnalysis?.missingEvidence),
+    ...arrayValues(analysis.leaderValidation?.marketCeilingAnalysis?.risks),
+    ...arrayValues(analysis.leaderValidation?.supplyExpansion?.missingEvidence),
+    ...arrayValues(analysis.leaderValidation?.supplyExpansion?.risks),
     ...(hasAiLeaderChecks ? [] : arrayValues(structuralLeaderValidation?.missingEvidence)),
     ...(hasAiLeaderChecks ? [] : arrayValues(structuralLeaderValidation?.watchItems)),
     ...(hasAiLeaderChecks ? [] : arrayValues(structuralLeaderValidation?.killSwitches))
@@ -349,6 +357,32 @@ function queryForLeaderCheck(checkGap = {}, financials = {}, profile = {}) {
   return table[checkGap.key] || [];
 }
 
+function queryForIndustryResearch(financials = {}, profile = {}, researchPlan = {}) {
+  const { year, isCn, symbol, company, industry, topic } = companyQueryContext(financials, profile);
+  const name = company || symbol || "";
+  const classification = researchPlan.classification || {};
+  const adapterIndustry = classification.primaryIndustry || industry || topic;
+  const metrics = unique(researchPlan.keyMetrics || []).slice(0, 4).join(" ");
+  if (isCn) {
+    return [
+      `${name} 年报 主营产品 收入构成 业务分部 靠什么赚钱 ${year}`,
+      `${name} 公告 投资者关系 最新产品 新市场 新技术 量产 收入 ${year}`,
+      `${name} ${adapterIndustry} 市场规模 渗透率 市场份额 竞争格局 ${year}`,
+      `${name} 核心产品 产能 扩产 项目建设 客户认证 良率 达产周期 ${year}`,
+      `${adapterIndustry || topic} 供需 产能建设周期 有效产能 扩产计划 ${year}`,
+      `${name} ${metrics} ${year}`
+    ];
+  }
+  return [
+    `${name} annual report revenue segments main products how company makes money ${year}`,
+    `${name} investor relations new product new market technology commercialization volume production ${year}`,
+    `${name} ${adapterIndustry} TAM penetration market share competitive landscape ${year}`,
+    `${name} core product capacity expansion construction qualification ramp timeline ${year}`,
+    `${adapterIndustry || topic} supply demand effective capacity expansion lead time ${year}`,
+    `${name} ${metrics} ${year}`
+  ];
+}
+
 function categoriesForLeaderGaps(leaderGaps = []) {
   const byKey = new Map(GAP_CATEGORY_RULES.map((rule) => [rule.key, rule]));
   return leaderGaps
@@ -365,6 +399,7 @@ function buildFinancialAnalysisGapPlan({
   usedQueries = [],
   queryLimit = DEFAULT_GAP_QUERY_LIMIT
 } = {}) {
+  const industryResearchPlan = buildIndustryResearchPlan(financials, profile);
   const leaderGaps = collectLeaderCheckGaps({ analysis, structuralLeaderValidation });
   const gapTexts = collectGapTexts({ analysis, structuralLeaderValidation });
   const categories = unique([
@@ -372,10 +407,11 @@ function buildFinancialAnalysisGapPlan({
     ...categoriesFromGaps(gapTexts)
   ].map((item) => item.key)).map((key) => GAP_CATEGORY_RULES.find((item) => item.key === key)).filter(Boolean);
   const alreadyUsed = new Set(usedQueries.map((query) => query.toLowerCase()));
+  const industryQueries = queryForIndustryResearch(financials, profile, industryResearchPlan);
   const leaderQueries = leaderGaps.flatMap((item) => queryForLeaderCheck(item, financials, profile));
   const categoryQueries = categories.flatMap((category) => queryForCategory(category, financials, profile));
   const queries = unique(
-    [...leaderQueries, ...categoryQueries]
+    [...industryQueries, ...leaderQueries, ...categoryQueries]
   ).filter((query) => !alreadyUsed.has(query.toLowerCase())).slice(0, queryLimit);
   const status = gapTexts.length && queries.length ? "needs_supplement" : gapTexts.length ? "no_new_queries" : "complete";
   const labeledLeaderGaps = leaderGaps.flatMap((item) => item.gaps.map((gap) => `${item.label}: ${gap}`));
@@ -384,6 +420,7 @@ function buildFinancialAnalysisGapPlan({
     status,
     shouldSearch: status === "needs_supplement",
     categories: categories.map((item) => ({ key: item.key, label: item.label })),
+    industryClassification: industryResearchPlan.classification,
     checksToSupplement: leaderGaps.map((item) => ({
       key: item.key,
       label: item.label,

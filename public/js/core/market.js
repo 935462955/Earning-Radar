@@ -6,20 +6,24 @@ export function isAshareMarket() {
   return currentMarket() === "cn";
 }
 
+export function isHkMarket() {
+  return currentMarket() === "hk";
+}
+
 export function rankingEndpoint() {
-  return isAshareMarket() ? "/api/ashare-rankings" : "/api/rankings";
+  return isAshareMarket() ? "/api/ashare-rankings" : isHkMarket() ? "/api/hk-rankings" : "/api/rankings";
 }
 
 export function rankingStreamEndpoint() {
-  return isAshareMarket() ? "/api/ashare-rankings/stream" : "/api/rankings/stream";
+  return isAshareMarket() ? "/api/ashare-rankings/stream" : isHkMarket() ? "/api/hk-rankings/stream" : "/api/rankings/stream";
 }
 
 export function calendarEndpoint() {
-  return isAshareMarket() ? "/api/ashare-calendar" : "/api/calendar";
+  return isAshareMarket() ? "/api/ashare-calendar" : isHkMarket() ? "/api/hk-calendar" : "/api/calendar";
 }
 
 export function companyProfilesEndpoint() {
-  return isAshareMarket() ? "/api/ashare-company-profiles" : "/api/company-profiles";
+  return isAshareMarket() ? "/api/ashare-company-profiles" : isHkMarket() ? "/api/hk-company-profiles" : "/api/company-profiles";
 }
 
 export function financialsUrl(symbol, market = currentMarket(), name = "") {

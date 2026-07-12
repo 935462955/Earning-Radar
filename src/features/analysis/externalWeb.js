@@ -72,23 +72,80 @@ function resultLooksNoise(result = {}) {
   return /百度百科|baike\.baidu\.com|汉语汉字|汉语国学|汉典|zidian|zdic\.net|hanyuguoxue\.com/i.test(body);
 }
 
+function timingDuration(startedAtMs) {
+  return Math.max(0, Date.now() - startedAtMs);
+}
+
+function compactTimingItem(item = {}) {
+  return {
+    type: item.type || "",
+    status: item.status || "",
+    label: String(item.label || item.query || item.title || item.url || "").slice(0, 120),
+    url: item.url || "",
+    durationMs: Math.max(0, Number(item.durationMs) || 0),
+    count: Math.max(0, Number(item.count) || 0),
+    reason: String(item.reason || "").slice(0, 160)
+  };
+}
+
+function slowestTimingItems(items = [], limit = 3) {
+  return items
+    .map(compactTimingItem)
+    .sort((a, b) => b.durationMs - a.durationMs)
+    .slice(0, limit);
+}
+
 async function fetchWebDocumentsFromResults(webResults = [], force = false, options = {}) {
   const focusKeywords = options.focusKeywords || [];
-  const selected = webResults.filter(resultLooksFetchable).slice(0, options.limit || 4);
-  const documents = await mapLimit(selected, 2, async (result, index) => {
-    const impact = researchSearchImpact(result, result.query || "", index, focusKeywords);
-    return fetchResearchUrlSource(result.url, force, {
-      type: options.type || "web-supplement",
-      title: result.title,
-      sourceKind: options.sourceKind || "联网补充正文",
-      ...impact
-    });
+  const selected = webResults
+    .filter(resultLooksFetchable)
+    .map((result, index) => ({
+      result,
+      index,
+      impact: researchSearchImpact(result, result.query || "", index, focusKeywords)
+    }))
+    .sort((a, b) => b.impact.impactScore - a.impact.impactScore || a.index - b.index)
+    .slice(0, options.limit || 4);
+  const timings = Array.isArray(options.timings) ? options.timings : null;
+  const documents = await mapLimit(selected, 2, async (selection) => {
+    const { result, impact } = selection;
+    const startedAtMs = Date.now();
+    try {
+      const doc = await fetchResearchUrlSource(result.url, force, {
+        type: options.type || "web-supplement",
+        title: result.title,
+        sourceKind: options.sourceKind || "联网补充正文",
+        ...impact
+      });
+      const durationMs = timingDuration(startedAtMs);
+      timings?.push({
+        type: "document",
+        status: doc.status === "ok" && doc.textSample ? "ok" : doc.status || "failed",
+        label: result.title || result.url,
+        url: result.url,
+        durationMs,
+        count: doc.textSample ? 1 : 0,
+        reason: doc.reason || doc.error || ""
+      });
+      return { ...doc, fetchDurationMs: durationMs };
+    } catch (error) {
+      const durationMs = timingDuration(startedAtMs);
+      timings?.push({
+        type: "document",
+        status: "failed",
+        label: result.title || result.url,
+        url: result.url,
+        durationMs,
+        reason: error.message
+      });
+      throw error;
+    }
   });
   return documents.map((doc, index) => ({
     ...doc,
-    query: selected[index]?.query || "",
-    snippet: selected[index]?.snippet || "",
-    searchTitle: selected[index]?.title || ""
+    query: selected[index]?.result?.query || "",
+    snippet: selected[index]?.result?.snippet || "",
+    searchTitle: selected[index]?.result?.title || ""
   }));
 }
 
@@ -321,7 +378,7 @@ async function fetchIndustryWebSupplement(financials, profile = {}, force = fals
       : "未获得可用行业网页摘要，仍只能使用本地默认行业框架和公司财报证据。",
     ceiling: webResults.length
       ? "行业天花板和周期位置需要结合联网 documents/webResults、公司财报、价格/订单/库存/产能证据交叉验证。"
-      : "缺少可用联网行业上下文，无法判断行业天花板。",
+      : "服务端搜索暂未取得行业上下文，模型必须继续联网检索行业天花板证据。",
     demandDrivers: webResults.map((item) => item.snippet || item.title).filter(Boolean).slice(0, 5),
     supplyConstraints: webResults
       .filter((item) => /supply|capacity|shortage|constraint|库存|供给|产能|供应/i.test(`${item.title} ${item.snippet}`))
@@ -403,6 +460,8 @@ async function fetchCompanyWebSupplement(financials, profile = {}, force = false
 }
 
 async function fetchTargetedWebSupplement(queries = [], financials = {}, profile = {}, force = false, options = {}) {
+  const totalStartedAtMs = Date.now();
+  const progress = typeof options.progress === "function" ? options.progress : null;
   const cleanQueries = [...new Set((queries || []).map((query) => String(query || "").replace(/\s+/g, " ").trim()).filter(Boolean))]
     .slice(0, options.queryLimit || 14);
   if (!cleanQueries.length) {
@@ -428,8 +487,42 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
     ])),
     ...(Array.isArray(options.focusKeywords) ? options.focusKeywords : [])
   ].filter(Boolean);
-  const searches = await mapLimit(cleanQueries, 2, (query) => fetchWebSearchResults(query, force, options.resultsPerQuery || 5));
+  const searchTimings = [];
+  const documentTimings = [];
+  const searchStartedAtMs = Date.now();
+  progress?.("第 1 步：搜索公开网页", { phase: "search", queries: cleanQueries.length, searchConcurrency: 2 });
+  const searches = await mapLimit(cleanQueries, 2, async (query) => {
+    const startedAtMs = Date.now();
+    try {
+      const result = await fetchWebSearchResults(query, force, options.resultsPerQuery || 5);
+      const resultCount = Array.isArray(result?.results) ? result.results.length : 0;
+      searchTimings.push({
+        type: "search",
+        status: result?.error ? "failed" : "ok",
+        label: query,
+        query,
+        durationMs: timingDuration(startedAtMs),
+        count: resultCount,
+        reason: result?.error || ""
+      });
+      return result;
+    } catch (error) {
+      searchTimings.push({
+        type: "search",
+        status: "failed",
+        label: query,
+        query,
+        durationMs: timingDuration(startedAtMs),
+        reason: error.message
+      });
+      throw error;
+    }
+  });
+  const searchMs = timingDuration(searchStartedAtMs);
+  progress?.("第 2 步：去重并筛选相关结果", { phase: "filter", queries: cleanQueries.length, searchMs });
+  const dedupeStartedAtMs = Date.now();
   const { webResults: rawWebResults, failures } = dedupeWebResults(searches, options.resultLimit || 20);
+  const dedupeMs = timingDuration(dedupeStartedAtMs);
   const relevanceTerms = uniqueParts([
     ...companyRelevanceTerms(financials, profile),
     profile.industry,
@@ -440,6 +533,14 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
     "PEG",
     "订单",
     "供需",
+    "主营产品",
+    "收入构成",
+    "新产品",
+    "市场规模",
+    "渗透率",
+    "扩产周期",
+    "客户认证",
+    "达产",
     "估值",
     "增持",
     "减持",
@@ -449,16 +550,38 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
     "valuation",
     ...gapFocusKeywords
   ]);
+  const filterStartedAtMs = Date.now();
   const webResults = filterRelevantWebResults(rawWebResults, relevanceTerms, options.fallbackLimit || 16).slice(0, options.resultLimit || 20);
+  const filterMs = timingDuration(filterStartedAtMs);
+  progress?.("第 3 步：抓取网页/PDF正文", {
+    phase: "fetch_documents",
+    rawResults: rawWebResults.length,
+    results: webResults.length,
+    documentLimit: options.documentLimit || 8,
+    documentConcurrency: 2
+  });
+  const fetchStartedAtMs = Date.now();
   const documents = await fetchWebDocumentsFromResults(webResults, force, {
     limit: options.documentLimit || 8,
     sourceKind: "财务分析缺口联网补证",
+    timings: documentTimings,
     focusKeywords: [
       ...relevanceTerms,
       "市场份额",
       "竞争格局",
       "定价权",
       "客户认证",
+      "主营产品",
+      "收入构成",
+      "赚钱方式",
+      "新产品",
+      "商业化",
+      "市场规模",
+      "渗透率",
+      "扩产周期",
+      "项目建设",
+      "达产",
+      "良率爬坡",
       "合同负债",
       "预收",
       "库存",
@@ -476,7 +599,33 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
       "pricing"
     ]
   });
+  const fetchMs = timingDuration(fetchStartedAtMs);
   const okDocs = documents.filter((doc) => doc.status === "ok" && doc.textSample);
+  const timing = {
+    totalMs: timingDuration(totalStartedAtMs),
+    searchMs,
+    dedupeMs,
+    filterMs,
+    fetchMs,
+    queryCount: cleanQueries.length,
+    searchConcurrency: 2,
+    documentConcurrency: 2,
+    rawResultCount: rawWebResults.length,
+    resultCount: webResults.length,
+    selectedDocumentCount: documentTimings.length,
+    fetchedDocumentCount: okDocs.length,
+    failedSearchCount: searchTimings.filter((item) => item.status !== "ok").length,
+    failedDocumentCount: documentTimings.filter((item) => item.status !== "ok").length,
+    slowSearches: slowestTimingItems(searchTimings, 3),
+    slowDocuments: slowestTimingItems(documentTimings, 3)
+  };
+  progress?.("第 4 步：补证资料整理完成", {
+    phase: "done",
+    searchMs,
+    fetchMs,
+    results: webResults.length,
+    documents: okDocs.length
+  });
   return {
     status: okDocs.length ? "ok" : webResults.length ? "partial" : "missing",
     source: okDocs.length
@@ -490,6 +639,7 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
       ? {
         summary: gapPlan.summary || "",
         categories: gapPlan.categories || [],
+        industryClassification: gapPlan.industryClassification || null,
         checksToSupplement: gapPlan.checksToSupplement || [],
         remainingGaps: gapPlan.remainingGaps || []
       }
@@ -502,6 +652,7 @@ async function fetchTargetedWebSupplement(queries = [], financials = {}, profile
     queries: cleanQueries,
     webResults,
     documents,
+    timing,
     failures,
     notes: [
       ...webEvidenceNotes(webResults, documents),

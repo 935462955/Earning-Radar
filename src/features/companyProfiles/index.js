@@ -1,6 +1,7 @@
-const { getUsCompanyProfiles, getAshareCompanyProfiles } = require("./service");
+const { getUsCompanyProfiles, getAshareCompanyProfiles, getHkCompanyProfiles } = require("./service");
 
 module.exports = {
   getUsCompanyProfiles,
-  getAshareCompanyProfiles
+  getAshareCompanyProfiles,
+  getHkCompanyProfiles
 };

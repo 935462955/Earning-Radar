@@ -1,5 +1,5 @@
 const { PROFILE_TTL } = require("../../config/serviceSettings");
-const { cachedEastmoneyJson } = require("../../clients/eastmoney");
+const { cachedEastmoneyJson, eastmoneySecuritiesUrl } = require("../../clients/eastmoney");
 const { cachedNasdaqJson } = require("../../clients/nasdaq");
 const { cachedSecJson } = require("../../clients/sec");
 const { mapLimit } = require("../../core/async");
@@ -12,6 +12,7 @@ const {
 } = require("../ashare/market");
 const { translateToChinese } = require("../translation/service");
 const { loadTickerMap } = require("../universe");
+const { hkCode, hkMarketCapDisplay, fetchHkQuotes } = require("../hk/market");
 
 function fieldValue(data, key) {
   const value = data?.[key];
@@ -234,10 +235,59 @@ async function getAshareCompanyProfiles(symbols, force = false) {
   };
 }
 
+async function fetchHkCompanyProfile(symbol, force = false, quoteMap = null) {
+  const code = hkCode(symbol);
+  const url = eastmoneySecuritiesUrl("RPT_HKF10_INFO_ORGPROFILE", {
+    columns: "SECUCODE,SECURITY_CODE,ORG_NAME,ORG_EN_ABBR,BELONG_INDUSTRY,ORG_PROFILE,REG_PLACE",
+    pageSize: "1",
+    filter: `(SECUCODE="${code}.HK")`
+  });
+  const payload = await cachedEastmoneyJson(url, force, PROFILE_TTL);
+  const data = payload?.result?.data?.[0] || {};
+  const quote = quoteMap?.get(code) || {};
+  const companyIntro = normalizedDescription(data.ORG_PROFILE || "", 2800);
+  return {
+    symbol: code,
+    name: quote.name || data.ORG_NAME || code,
+    chineseName: data.ORG_NAME || "",
+    sector: "",
+    industry: data.BELONG_INDUSTRY || "",
+    region: data.REG_PLACE || "",
+    marketCap: hkMarketCapDisplay(quote.marketCap),
+    mainBusiness: companyIntro,
+    companyIntro,
+    productSummary: productSummaryFromDescription(companyIntro),
+    businessDescription: companyIntro,
+    profileSource: "东方财富港股 F10 公司资料",
+    profileVersion: 2,
+    status: data.SECURITY_CODE ? "ok" : "empty"
+  };
+}
+
+async function getHkCompanyProfiles(symbols, force = false) {
+  const normalizedSymbols = [...new Set(String(symbols || "").split(/[,，\s]+/).map(hkCode).filter(Boolean))].slice(0, 120);
+  const quotes = await fetchHkQuotes(force);
+  const quoteMap = new Map(quotes.map((item) => [item.symbol, item]));
+  const rows = await mapLimit(normalizedSymbols, 5, (symbol) => fetchHkCompanyProfile(symbol, force, quoteMap));
+  const profiles = {};
+  for (const row of rows) {
+    if (row?.error) profiles[row.item || ""] = { symbol: row.item || "", status: "error", businessDescription: "" };
+    else if (row?.symbol) profiles[row.symbol] = row;
+  }
+  return {
+    generatedAt: new Date().toISOString(),
+    source: "东方财富港股 F10 公司资料",
+    requested: normalizedSymbols.length,
+    profiles
+  };
+}
+
 module.exports = {
   fetchNasdaqCompanyProfile,
   fetchSecCompanyProfile,
   getUsCompanyProfiles,
   fetchAshareCompanyProfile,
-  getAshareCompanyProfiles
+  getAshareCompanyProfiles,
+  fetchHkCompanyProfile,
+  getHkCompanyProfiles
 };

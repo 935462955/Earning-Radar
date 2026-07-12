@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>港股财报亮眼度排名</title>
+    <link rel="stylesheet" href="/styles.css?v=20260711a" />
+    <script type="module" src="/app.js?v=20260711a"></script>
+  </head>
+  <body data-page="ranking" data-market="hk">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">ER</span><span>财报雷达</span></a>
+      <nav class="nav-tabs" aria-label="主导航">
+        <a href="/">美股排名</a><a href="/calendar.html">美股日历</a>
+        <a href="/ashare.html">A股排名</a><a href="/ashare-calendar.html">A股日历</a>
+        <a class="active" href="/hk.html">港股排名</a><a href="/hk-calendar.html">港股日历</a>
+        <a href="/watchlist.html">我的自选</a><a href="/research.html">调研雷达</a>
+      </nav>
+    </header>
+    <main class="shell">
+      <section class="toolbar">
+        <div><h1>港股最新财报亮眼度排名</h1><p id="ranking-subtitle">等待刷新</p></div>
+        <div class="actions">
+          <button class="secondary-button" id="apply-ranking" type="button">应用设置</button>
+          <button class="primary-button" id="refresh-ranking" type="button"><span aria-hidden="true">↻</span>刷新数据</button>
+        </div>
+      </section>
+      <details class="diagnostics-panel" id="diagnostics-panel" hidden>
+        <summary class="diagnostics-header"><span class="diagnostics-title"><span class="diagnostics-heading">覆盖与异常</span><span id="coverage-summary"></span></span><span class="diagnostics-header-actions"><span class="diagnostics-badge" id="diagnostics-badge">--</span><span class="diagnostics-toggle" aria-hidden="true"></span></span></summary>
+        <div class="diagnostics-body">
+          <div class="criteria-grid" aria-label="筛选口径">
+            <div><span>候选来源</span><strong>港股主板大市值公司</strong><p>按总市值建立前 160 家分析池，指定公司可额外加入。</p></div>
+            <div><span>分析口径</span><strong>最近 12 个月最新报告期</strong><p>对营收、股东应占利润、ROE 与净利率进行规则评分。</p></div>
+            <div><span>数据来源</span><strong>东财 F10 + 港交所</strong><p>财务指标来自东方财富；下一次业绩会议来自香港交易所。</p></div>
+          </div>
+          <div class="diagnostics-lists" id="diagnostics-lists"></div>
+        </div>
+      </details>
+      <section class="analysis-controls" aria-label="分析设置">
+        <label class="control-field"><span>展示数量</span><input id="analysis-limit" type="number" min="1" max="160" step="1" value="100" /></label>
+        <label class="checkbox-field"><input id="reuse-analysis" type="checkbox" checked /><span>输入不变时复用结果</span></label>
+        <label class="control-field focus-field"><span>指定公司</span><input id="focus-companies" type="text" placeholder="例：00700, 腾讯, 09988" /></label>
+        <input id="include-cash-flow" type="checkbox" hidden /><input id="cash-flow-threshold" type="number" value="25" hidden />
+        <textarea id="custom-keywords" hidden></textarea>
+        <div class="control-actions"><button class="secondary-button controls-apply-button" id="apply-ranking-inline" type="button">应用设置</button></div>
+      </section>
+      <section class="summary-grid" aria-label="概览">
+        <div class="summary-item"><span>已扫描</span><strong id="summary-scanned">--</strong></div>
+        <div class="summary-item"><span>入榜公司</span><strong id="summary-ranked">--</strong></div>
+        <div class="summary-item"><span>高景气标注</span><strong id="summary-hot">--</strong></div>
+        <div class="summary-item"><span>缓存状态</span><strong id="summary-cache">--</strong></div>
+      </section>
+      <section class="status-line" id="ranking-status" role="status"></section>
+      <section class="progress-panel" id="ranking-progress" hidden>
+        <div class="progress-header"><strong id="ranking-progress-stage">准备</strong><span id="ranking-progress-elapsed">0.0 秒</span></div>
+        <div class="progress-message" id="ranking-progress-message"></div><ol class="progress-log" id="ranking-progress-log"></ol>
+      </section>
+      <section class="table-panel"><div class="table-scroll"><table class="ranking-table">
+        <thead><tr>
+          <th>排名</th>
+          <th><button class="sort-button" type="button" data-sort-key="symbol">公司 <span class="sort-indicator" data-sort-indicator="symbol">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="score">分数 <span class="sort-indicator" data-sort-indicator="score">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="filingDate">报告期 <span class="sort-indicator" data-sort-indicator="filingDate">↓</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="nextEarningsDate">下次业绩会 <span class="sort-indicator" data-sort-indicator="nextEarningsDate">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="preview">当日预判 <span class="sort-indicator" data-sort-indicator="preview">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="reaction">后验验证 <span class="sort-indicator" data-sort-indicator="reaction">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="revenue">营收同比 <span class="sort-indicator" data-sort-indicator="revenue">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="netIncome">股东利润 <span class="sort-indicator" data-sort-indicator="netIncome">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="margin">利润率 <span class="sort-indicator" data-sort-indicator="margin">↕</span></button></th>
+          <th><button class="sort-button" type="button" data-sort-key="signals">景气信号 <span class="sort-indicator" data-sort-indicator="signals">↕</span></button></th><th>链接</th>
+        </tr></thead>
+        <tbody id="ranking-body"><tr><td colspan="12" class="empty-cell">正在读取港股财报数据。</td></tr></tbody>
+      </table></div></section>
+    </main>
+  </body>
+</html>

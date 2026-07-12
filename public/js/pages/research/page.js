@@ -334,6 +334,7 @@ function researchVerificationStopReasonText(reason = "") {
   return {
     pass: "验证通过",
     no_missing_queries: "没有新的可执行补搜查询",
+    no_new_sources: "本轮未新增来源",
     round_limit: "达到循环上限",
     forced_gap: "系统强制质检发现缺口",
     needs_more_research: "仍需补充资料",

@@ -3,7 +3,7 @@ import { $, setStatus } from "../../core/dom.js";
 import { formatDateTime } from "../../core/format.js";
 import { state } from "../../core/state.js";
 import { addWatchlistItem, createWatchlistItemFromFinancialPayload, isInWatchlist } from "../../core/watchlist.js";
-import { renderFinancialAiPanel } from "./aiPanel.js";
+import { renderFinancialAiPanel, renderFinancialMinesweeperPanel } from "./aiPanel.js";
 import { disposeFinancialCharts, renderFinancialCharts } from "./charts.js";
 import {
   financialDisplayPoints,
@@ -26,6 +26,43 @@ const WATCHLIST_METRICS = [
   "cash",
   "debtAssetRatio"
 ];
+
+let analysisProgressPollToken = 0;
+let latestAnalysisProgress = null;
+
+function financialAnalysisRequestId(params = financialPageParams()) {
+  const random = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `${params.market}-${params.symbol}-${random}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 100);
+}
+
+function waitForProgressPoll(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function stopFinancialAnalysisProgressPolling() {
+  analysisProgressPollToken += 1;
+}
+
+async function pollFinancialAnalysisProgress(requestId) {
+  const token = ++analysisProgressPollToken;
+  while (token === analysisProgressPollToken) {
+    try {
+      const progress = await fetchJson(
+        `/api/financials/analyze/progress?requestId=${encodeURIComponent(requestId)}`
+      );
+      if (token !== analysisProgressPollToken) return;
+      if (progress.status && progress.status !== "missing") {
+        latestAnalysisProgress = progress;
+        renderFinancialAi({ status: "loading", analysisProgress: progress });
+        if (progress.status === "completed" || progress.status === "failed") return;
+      }
+    } catch {
+      // The analysis request remains authoritative; a transient polling failure
+      // should not turn the whole analysis into an error.
+    }
+    await waitForProgressPoll(800);
+  }
+}
 
 function financialWatchlistSnapshot(payload) {
   const points = financialDisplayPoints(payload);
@@ -73,6 +110,13 @@ function updateFinancialWatchlistButton(payload = state.financialPayload) {
   button.textContent = saved ? "已自选" : "添加到自选";
 }
 
+function updateFinancialMinesweeperButton(payload = state.financialPayload) {
+  const button = $("#run-financial-minesweeper");
+  if (!button) return;
+  button.disabled = !payload?.symbol;
+  if (!button.classList.contains("loading")) button.textContent = "财报排雷";
+}
+
 function handleFinancialWatchlistAdd() {
   const payload = state.financialPayload;
   if (!payload?.symbol) {
@@ -91,6 +135,10 @@ function handleFinancialWatchlistAdd() {
 
 function renderFinancialAi(payload) {
   renderFinancialAiPanel(payload, { onRerun: loadFinancialAiAnalysis });
+}
+
+function renderFinancialMinesweeper(payload) {
+  renderFinancialMinesweeperPanel(payload);
 }
 
 function applyAiLeaderValidation(payload) {
@@ -114,13 +162,20 @@ function renderFinancials(payload) {
   const name = payload.name || financialPageParams().name || payload.symbol;
   state.financialPayload = payload;
   state.financialAiAnalysis = null;
+  state.financialMinesweeper = null;
   const aiPanel = $("#financial-ai-panel");
   if (aiPanel) {
     aiPanel.hidden = true;
     aiPanel.innerHTML = "";
   }
+  const minesweeperPanel = $("#financial-minesweeper-panel");
+  if (minesweeperPanel) {
+    minesweeperPanel.hidden = true;
+    minesweeperPanel.innerHTML = "";
+  }
   const aiButton = $("#analyze-financials");
   if (aiButton) aiButton.disabled = false;
+  updateFinancialMinesweeperButton(payload);
   updateFinancialWatchlistButton(payload);
   $("#financial-title").textContent = `${payload.symbol} ${name}`;
   $("#financial-subtitle").textContent = `${payload.market === "cn" ? "A股" : "美股"} | ${payload.source} | 更新 ${formatDateTime(
@@ -140,26 +195,74 @@ function renderFinancials(payload) {
   $("#financial-table").innerHTML = renderFinancialTable(payload, points);
 }
 
+async function loadFinancialMinesweeper(force = false) {
+  const params = financialPageParams();
+  const button = $("#run-financial-minesweeper");
+  if (button) {
+    button.disabled = true;
+    button.classList.add("loading");
+    button.textContent = "排雷中";
+  }
+  renderFinancialMinesweeper({ status: "loading" });
+  try {
+    const payload = await fetchJson(
+      `/api/financials/minesweeper?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}`
+    );
+    state.financialMinesweeper = payload;
+    renderFinancialMinesweeper(payload);
+  } catch (error) {
+    renderFinancialMinesweeper({ status: "error", message: error.message });
+  } finally {
+    if (button) {
+      button.disabled = !state.financialPayload;
+      button.classList.remove("loading");
+      button.textContent = "财报排雷";
+    }
+  }
+}
+
 async function loadFinancialAiAnalysis(force = false, options = {}) {
   const params = financialPageParams();
   const button = $("#analyze-financials");
+  const requestId = options.cacheOnly ? "" : financialAnalysisRequestId(params);
   if (button && !options.cacheOnly) {
     button.disabled = true;
     button.classList.add("loading");
     button.textContent = force ? "重新分析中" : "AI 分析中";
   }
-  if (!options.cacheOnly) renderFinancialAi({ status: "loading" });
+  if (!options.cacheOnly) {
+    latestAnalysisProgress = null;
+    renderFinancialAi({ status: "loading", analysisProgress: null });
+    void pollFinancialAnalysisProgress(requestId);
+  }
   try {
     const cacheOnly = options.cacheOnly ? "&cacheOnly=1" : "";
+    const progressRequest = requestId ? `&requestId=${encodeURIComponent(requestId)}` : "";
     const payload = await fetchJson(
-      `/api/financials/analyze?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}${cacheOnly}`
+      `/api/financials/analyze?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}${cacheOnly}${progressRequest}`
     );
+    if (!options.cacheOnly) stopFinancialAnalysisProgressPolling();
     if (options.cacheOnly && payload.status === "missing") return;
     state.financialAiAnalysis = payload;
     if (payload.status === "ok") applyAiLeaderValidation(payload);
     renderFinancialAi(payload);
   } catch (error) {
-    if (!options.cacheOnly) renderFinancialAi({ status: "error", message: error.message });
+    if (!options.cacheOnly) {
+      stopFinancialAnalysisProgressPolling();
+      const serverProgress = error.payload?.analysisProgress || null;
+      if (serverProgress) latestAnalysisProgress = serverProgress;
+      if (!latestAnalysisProgress && requestId) {
+        try {
+          const progress = await fetchJson(
+            `/api/financials/analyze/progress?requestId=${encodeURIComponent(requestId)}`
+          );
+          if (progress.status && progress.status !== "missing") latestAnalysisProgress = progress;
+        } catch {
+          // Keep the original analysis error; progress polling is best-effort.
+        }
+      }
+      renderFinancialAi({ status: "error", message: error.message, analysisProgress: latestAnalysisProgress });
+    }
   } finally {
     if (button && !options.cacheOnly) {
       button.disabled = !state.financialPayload;
@@ -187,6 +290,7 @@ async function loadFinancials(force = false) {
   } catch (error) {
     setStatus("#financial-status", `读取失败：${error.message}`, "error");
     updateFinancialWatchlistButton(null);
+    updateFinancialMinesweeperButton(null);
     loadFinancialAiAnalysis(false, { cacheOnly: true });
   } finally {
     if (button) {
@@ -205,6 +309,7 @@ export function initFinancials() {
   }
   $("#refresh-financials")?.addEventListener("click", () => loadFinancials(true));
   $("#analyze-financials")?.addEventListener("click", () => loadFinancialAiAnalysis(false));
+  $("#run-financial-minesweeper")?.addEventListener("click", () => loadFinancialMinesweeper(false));
   $("#add-financial-watchlist")?.addEventListener("click", handleFinancialWatchlistAdd);
   window.addEventListener("resize", () => {
     state.financialCharts.forEach((chart) => chart.resize());

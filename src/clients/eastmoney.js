@@ -63,6 +63,20 @@ function eastmoneyDataUrl(reportName, params = {}) {
   return `https://datacenter-web.eastmoney.com/api/data/v1/get?${query.toString()}`;
 }
 
+function eastmoneySecuritiesUrl(reportName, params = {}) {
+  const query = new URLSearchParams({
+    reportName,
+    columns: "ALL",
+    quoteColumns: "",
+    pageNumber: "1",
+    pageSize: "200",
+    source: "F10",
+    client: "PC",
+    ...params
+  });
+  return `https://datacenter.eastmoney.com/securities/api/data/v1/get?${query.toString()}`;
+}
+
 function eastmoneyAnnouncementUrl(params = {}) {
   const query = new URLSearchParams({
     sr: "-1",
@@ -131,6 +145,7 @@ module.exports = {
   cachedEastmoneyJson,
   cachedEastmoneyJsonWithStats,
   eastmoneyDataUrl,
+  eastmoneySecuritiesUrl,
   eastmoneyAnnouncementUrl,
   fetchEastmoneyPaged,
   fetchEastmoneyPagedWithStats

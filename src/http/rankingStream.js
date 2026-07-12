@@ -1,4 +1,4 @@
-const { parseRankingOptions, getUsRankings, getAshareRankings } = require("../features/ranking");
+const { parseRankingOptions, getUsRankings, getAshareRankings, getHkRankings } = require("../features/ranking");
 const { sendSse } = require("./responses");
 
 async function streamRankingResponse(req, res, requestUrl, market) {
@@ -30,9 +30,10 @@ async function streamRankingResponse(req, res, requestUrl, market) {
       stage: "start",
       message: force ? "开始强制刷新排名数据" : "开始读取排名数据"
     });
-    const payload =
-      market === "cn"
-        ? await getAshareRankings(force, options, progress)
+    const payload = market === "cn"
+      ? await getAshareRankings(force, options, progress)
+      : market === "hk"
+        ? await getHkRankings(force, options, progress)
         : await getUsRankings(force, options, progress);
     progress({
       stage: "complete",

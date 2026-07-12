@@ -8,9 +8,11 @@
     "reasoningEffort": "xhigh",
     "serviceTier": "fast",
     "fastMode": true,
+    "webSearch": true,
     "configOverrides": {}
   },
   "openai": {
+    "webSearch": true,
     "apiKey": "",
     "model": "gpt-4.1-mini",
     "baseUrl": "https://api.openai.com/v1",

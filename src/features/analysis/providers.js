@@ -44,9 +44,23 @@ const CODEX_FAST_MODE =
   process.env.CODEX_FAST_MODE == null
     ? CODEX_SETTINGS.fastMode
     : !["0", "false", "no", "off"].includes(String(process.env.CODEX_FAST_MODE).toLowerCase());
+const CODEX_WEB_SEARCH =
+  process.env.CODEX_WEB_SEARCH == null
+    ? CODEX_SETTINGS.webSearch !== false
+    : !["0", "false", "no", "off"].includes(String(process.env.CODEX_WEB_SEARCH).toLowerCase());
 const CODEX_CONFIG_OVERRIDES = normalizeCodexConfigOverrides(
   process.env.CODEX_CONFIG_OVERRIDES || CODEX_SETTINGS.configOverrides || {}
 );
+const OPENAI_WEB_SEARCH =
+  process.env.OPENAI_WEB_SEARCH == null
+    ? OPENAI_SETTINGS.webSearch !== false
+    : !["0", "false", "no", "off"].includes(String(process.env.OPENAI_WEB_SEARCH).toLowerCase());
+
+const MANDATORY_WEB_RESEARCH_RULE =
+  "凡是结论需要的关键事实未出现在输入资料中，必须先实际联网搜索补证，优先公司/监管公告、政府统计、行业协会、权威研究机构和原始数据。不得用笼统的‘数据缺失’、‘无法获取’或‘需用户补充’结束；只有检索多个合理查询和替代来源后仍无公开披露，才可写‘经联网检索，公开来源未披露’，并列出已查方向、来源和日期。联网结果必须记录来源名称、日期和可访问 URL；不得用无来源模型记忆伪造数据。";
+
+const FINANCIAL_INDUSTRY_RESEARCH_RULE =
+  "必须先按 context.industryResearchPlan 做行业与商业模式适配，并在 leaderValidation 中完整输出 businessProfile、keyCatalyst、marketCeilingAnalysis、supplyExpansion。businessProfile 要说明主营产品/服务、收入贡献、客户、赚钱方式和利润公式；keyCatalyst 只选未来2-3年最重要的新产品/新市场/新技术，标明研发/送样/认证/小批量/量产/放量阶段和收入路径；marketCeilingAnalysis 必须围绕核心产品定义最窄市场，给出TAM、SAM、渗透率、份额和保守/基准/乐观测算；supplyExpansion 必须识别具体瓶颈，拆分准备审批、建设开发、认证准入、爬坡到有效供给的总周期，并区分名义投产和有效供给。周期必须分开填写 companyConfirmedCycle 公司确认周期、industryReferenceCycle 行业参考区间、totalCycle 综合估计和 cycleConfidence；公司没有披露时，优先联网查行业周期。若 industryResearchPlan.expansionCycle 已明确给出量化研究起始假设，可以把该区间写入 industryReferenceCycle 并显著标注低置信度；不得写入 companyConfirmedCycle 或伪造来源。金融、医疗、软件和服务业要把产能改译为资本/牌照/临床审批/人才/获客等真实增长瓶颈。多源联网后仍没有公司级证据时，必须写明已查来源及‘公开来源未披露’，不能把行业参考框架当成公司事实。";
 
 function codexTomlValue(value) {
   if (typeof value === "string") return JSON.stringify(value);
@@ -86,10 +100,20 @@ function appendCodexConfigArgs(args) {
   if (CODEX_FAST_MODE !== undefined && CODEX_FAST_MODE !== null && CODEX_FAST_MODE !== "") {
     pushCodexConfigArg(args, "features.fast_mode", Boolean(CODEX_FAST_MODE));
   }
+  if (CODEX_WEB_SEARCH) args.push("--enable", "standalone_web_search");
   for (const override of CODEX_CONFIG_OVERRIDES) {
     args.push("-c", override);
   }
   return args;
+}
+
+function appendOpenAiWebSearch(body) {
+  if (!OPENAI_WEB_SEARCH) return body;
+  return {
+    ...body,
+    tools: [{ type: "web_search" }],
+    tool_choice: "auto"
+  };
 }
 
 function resolveCodexCommand(command = CODEX_COMMAND) {
@@ -134,22 +158,24 @@ async function callCodexFinancialAnalysis(context) {
     "你是严谨的财务报表分析助手。",
     "这是只读分析任务：不要修改文件，不要给买卖建议或目标价。",
     "主要基于下面 JSON 中的结构化财务数据、evidencePackage、externalContext、period、raw/display 数值和 accuracyNotes 做分析。",
-    "优先使用 JSON 中的 evidencePackage 和 externalContext.webSupplement；如果产品壁垒/竞争格局/宏观政策/行业景气仍缺关键外部资料，可以在只读环境中用公开网页做少量联网检索补充，必须在 dataQuality 写明补充来源、日期和证据强弱。",
+    "优先使用 JSON 中的 evidencePackage 和 externalContext.webSupplement；如果产品壁垒/竞争格局/宏观政策/行业景气仍缺关键外部资料，必须在只读环境中充分联网检索补充，并在 dataQuality 写明来源、日期和证据强弱。",
+    "若 context.gapReview、context.gapSupplements 或 externalContext 显示关键数据仍缺失，你必须实际使用联网搜索补证，不能因为服务端 DuckDuckGo/Bing 抓取失败就直接写无法判断。优先查公司公告/年报、行业协会、政府统计、权威研究机构和头部咨询机构；在 evidence、filledGaps 或 dataQuality 中写明来源名称、日期和可访问 URL。",
+    MANDATORY_WEB_RESEARCH_RULE,
     "必须结合 evidencePackage.documents 的财报/公告正文摘录，包括 textSample、excerpts、riskExcerpts；不要只看结构化财务表。",
     "必须主动挖掘隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。",
-    "必须结合 context.minesweeperPrecheck 与 /minesweeper skill 的财报排雷方法论输出 minesweeper 字段。该框架是排除型风险分析，不是买入理由；有疑点要明确降级。",
-    "minesweeper.rules 必须覆盖预检中的核心 PASS/WARN/FAIL/SKIP：WARN/FAIL 要写入 keyFindings 并反映到 risks/watchItems；SKIP 不能补猜，要写入 manualChecks 或 dataQuality，说明缺审计意见、附注、费用/减值、客户供应商、问询函或同业数据中的哪一类。",
+    "不要输出 minesweeper 字段，不要调用 /minesweeper；财报排雷由页面独立按钮触发。",
     "必须额外分析：产品或服务是否有垄断性/寡头格局/替代风险，是否有定价权，业绩持续性，当前经济与货币政策约束，行业景气天花板，以及业绩增速确定性。",
+    FINANCIAL_INDUSTRY_RESEARCH_RULE,
     "必须输出 leaderValidation：按十倍股启动初期七项验证逐项给 0-100 分、状态、证据、缺口和风险。七项为 earningsAcceleration 业绩高增速且主业驱动、newProductMarket 新产品/新市场/决定性利好、marketCeiling 大天花板与渗透率阶段、supplyDemandBottleneck 满产/排队/溢价/合同负债/产能利用率供需硬信号、calculatorValidation 可用需求/份额/单价/毛利率/产能做测算、managementValidation 管理层增减持/回购/股权激励、institutionalValidation 机构持仓/股东户数/研报覆盖/盈利预测趋势。",
     "必须输出 gapReview：检查本轮结论还缺哪些关键证据；如果 context.gapSupplements 存在，必须说明哪些缺口已被补证材料填上，哪些仍未填上，并给出下一轮可执行搜索词。",
     "如果 context.gapReview 或 context.gapSupplements 存在，说明这是补证后的再分析；必须优先吸收 gapSupplements.documents 的正文摘要，不能重复说未检查联网补证。",
     "如果 context.gapSupplements 中 gapPlan.checksToSupplement 指向某个 leaderValidation 验证项，必须逐项处理：找到正文或可靠摘要就移入该项 evidence；仍找不到时，该项 missingEvidence 必须写明“已自动补搜/查询了哪些方向，但未找到可验证证据”的原因，不得写成让用户手动补充。",
     "补证结论必须区分：documents 正文证据、webResults 搜索摘要线索、search/fetch failures；不能把搜索摘要当作已验证事实，也不能在搜索失败时假装已经验证。",
     "产品壁垒和定价权需要结合 company.profile、evidencePackage.documents/excerpts、externalContext.companyOverride、毛利/经营利润/现金流、应收/存货/合同负债等证据；结构化资料缺失时，必须先检查 externalContext.companyOverride.documents/webResults 和 externalContext.webSupplement.companyOverride。",
-    "当前经济、货币政策、行业天花板只允许引用 externalContext 中提供的信息；若 externalContext 包含 documents 网页/PDF正文摘要，可作为外部证据使用；若只有 webResults 搜索摘要，只能作为待验证线索。",
+    "当前经济、货币政策、行业天花板优先引用 externalContext；Codex 模式下若这些资料不足，必须自行联网检索权威公开来源补足，并在输出中写明来源、日期和 URL。不得把无来源的模型记忆当作已验证数据。",
     "externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；引用时必须说明来源和日期，正文证据强于搜索摘要。",
-    "如果 externalContext.macroPolicy、industryView 或 companyOverride 的 status 为 partial，但包含 documents/webResults，必须先基于证据等级给出谨慎判断；完全没有资料时才写无法判断。",
-    "缺失值为 null 时必须说明无法判断，不能补全或猜测。",
+    "如果 externalContext.macroPolicy、industryView 或 companyOverride 为 partial，必须说明证据等级并继续联网补证；多源检索后仍无公开披露时，写明已查方向与未披露边界。",
+    "财务字段为 null 时必须先联网查公司财报/公告或监管原文；多源检索后仍无公开披露时标注‘公开来源未披露’，不能猜测数值。",
     "请用中文输出，并严格返回符合 output schema 的 JSON。",
     "",
     JSON.stringify(context)
@@ -186,18 +212,19 @@ async function callCodexFinancialAnalysis(context) {
 }
 
 async function callFinancialAnalysisModel(context) {
-  const body = {
+  const body = appendOpenAiWebSearch({
     model: OPENAI_MODEL,
     input: [
       {
         role: "system",
         content:
-          "你是严谨的财务报表分析助手。必须用中文输出，只能分析用户提供的结构化财务数据、财报/公告正文摘录、服务端联网补充资料和外部上下文。必须结合 /minesweeper 财报排雷框架识别隐藏风险。不得给出买入、卖出、目标价或保证性结论。"
+          "你是严谨的财务报表分析助手。必须用中文输出，优先分析用户提供的结构化财务数据、财报/公告正文和服务端联网资料；关键外部事实不足时必须调用 web_search 补证。不得输出 minesweeper 字段；财报排雷由页面独立按钮触发。不得给出买入、卖出、目标价或保证性结论。"
       },
       {
         role: "user",
         content:
-          "请基于下面 JSON 分析公司的季度财务表现、产品壁垒、定价权、持续性、宏观货币政策影响、行业景气天花板和业绩增速确定性。必须结合 evidencePackage.documents 中的财报/公告正文摘录，特别是 riskExcerpts，主动寻找隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。必须结合 context.minesweeperPrecheck 与 /minesweeper skill 的财报排雷框架输出 minesweeper 字段：该框架是排除型风险分析，不是买入理由；WARN/FAIL 必须进入 keyFindings 和 risks/watchItems，SKIP 只能写为待核验证据缺口，不能补猜。所有财务结论都必须引用具体报告期和具体数值；商业质量和宏观行业结论必须引用 company.profile、evidencePackage 或 externalContext。externalContext 可能包含服务端预先联网抓取的 FRED 指标、公开网页/PDF正文摘要和 DuckDuckGo Lite 搜索摘要；documents 正文可作为外部证据，webResults 只能作为待验证线索，引用时必须说明来源和日期。结构化资料缺少市场份额、竞争对手、客户认证、专利、宏观或行业数据时，必须先检查 externalContext.webSupplement、externalContext.companyOverride、macroPolicy.documents、industryView.documents 和 gapSupplements.documents；完全没有资料时才说明无法判断，并指出还需要哪类资料。必须输出 leaderValidation：按十倍股启动初期七项验证逐项给 0-100 分、证据、缺口和风险；必须输出 minesweeper：按财报排雷预检输出风险等级、分数、关键雷点、正面证据、待核验项和规则明细；必须输出 gapReview：说明本轮填补了哪些缺口、还剩哪些缺口、下一轮可查什么。请返回符合 schema 的 JSON。\n\n" +
+          "请基于下面 JSON 分析公司的季度财务表现、产品壁垒、定价权、持续性、宏观货币政策影响、行业景气天花板和业绩增速确定性。输入资料缺少关键事实时必须调用 web_search 继续补证。" + MANDATORY_WEB_RESEARCH_RULE + "必须结合 evidencePackage.documents 中的财报/公告正文摘录，特别是 riskExcerpts，主动寻找隐藏风险：利润和经营现金流背离、应收账款/存货异常增长、合同负债不足、毛利率或价格压力、客户集中、关联交易、诉讼担保、减值、流动性和收入确认风险。不要输出 minesweeper 字段，不要调用 /minesweeper；财报排雷由页面独立按钮触发。所有财务结论都必须引用具体报告期和具体数值；商业质量和宏观行业结论优先引用 company.profile、evidencePackage 或 externalContext，不足时联网补足。externalContext 可能包含服务端预先联网抓取的公开网页/PDF正文和搜索摘要；documents 正文可作为外部证据，webResults 只能作为待验证线索。必须输出 leaderValidation 和 gapReview。请返回符合 schema 的 JSON。\n\n" +
+          FINANCIAL_INDUSTRY_RESEARCH_RULE + "\n\n" +
           "如果 gapSupplements 中 gapPlan.checksToSupplement 指向某个七项验证卡片，必须逐项吸收补证：找到正文证据就写入该项 evidence；仍缺时 missingEvidence 必须说明已自动查询的方向和未能确认的原因，不能写成要求用户补充。必须区分正文证据、搜索摘要和抓取失败。\n\n" +
           JSON.stringify(context)
       }
@@ -210,8 +237,8 @@ async function callFinancialAnalysisModel(context) {
         schema: financialAnalysisResponseSchema()
       }
     },
-    max_output_tokens: 5200
-  };
+    max_output_tokens: 7600
+  });
   const response = await fetchOpenAiResponse(body);
   const text = extractOpenAiText(response);
   if (!text) throw new Error("OpenAI 返回为空");
@@ -255,8 +282,9 @@ async function callCodexResearchAnalysis(context) {
   await fs.writeFile(schemaFile, JSON.stringify(researchAnalysisResponseSchema(), null, 2));
   const prompt = [
     "你是严谨的买方行业研究整理助手。",
-    "这是只读分析任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议、目标价或保证性结论。",
-    "只能基于下面 JSON 中的 sources、searches、textSample 和 sourceRules 分析；不得补充资料外事实。",
+    "这是只读分析任务：不要修改文件，不要运行本地命令，不要给买卖建议、目标价或保证性结论。",
+    "优先使用下面 JSON 中的 sources、searches、textSample 和 sourceRules；若关键事实或验证项不足，必须使用联网搜索补足。",
+    MANDATORY_WEB_RESEARCH_RULE,
     "目标：汇总各类多源资料，找出当前景气度较高的行业、可能受益标的、证据链、反证和需要继续验证的数据。",
     "必须区分：已被多源证实的结论、只有单一来源的线索、仅来自搜索摘要的待验证线索。",
     "source.freshnessStatus=background 或只含 2024/2023 的资料只能作为历史背景；当前景气、估值低估、供不应求和推荐候选必须有 2026 或 timeWindow 内的资料支撑。",
@@ -272,7 +300,7 @@ async function callCodexResearchAnalysis(context) {
     "不得仅因估值证据不足而省略有公司级来源证据的标的：应保留在 targets，降低 valuation 和总分，并在 recommendationLevel 标为“高景气观察/产业锚，估值未确认或不低估”。如果输入资料中出现可识别上市公司，targets 不得返回空数组；只有全部资料都没有公司级线索时才允许为空。",
     "如果资料只证明行业热度但不能证明低估，必须把估值缺口写入 evidenceGaps 和 target.missingEvidence，并建议继续补搜低估、滞涨、二线龙头或估值分位更低的替代候选。",
     "每个 target 还必须输出 leaderValidation，逐项覆盖七项：1 业绩超高增速且主业驱动；2 新产品/新市场/决定性利好；3 业务具备现象级想象力和大天花板；4 财报/调研出现满产、排队、溢价、合同负债、产能利用率等供需硬信号；5 逻辑经得起计算器测算；6 管理层增持/减持验证；7 机构偏好、股东户数、研报覆盖和盈利预测趋势。",
-    "hotIndustries 必须填写 penetrationView、inflectionSignals、bottleneckSegments、exclusionRedFlags；没有证据时用空字符串或空数组，并在风险/缺口中说明。",
+    "hotIndustries 必须填写 penetrationView、inflectionSignals、bottleneckSegments、exclusionRedFlags；现有资料没有证据时先联网补证，多源检索后仍无公开披露才可留空并写明已查来源。",
     "估值低估必须有 PE/PB/PS/EV/EBITDA/PEG、历史分位、同业比较、现金流收益率、利润与市值匹配等证据；没有就把 valuation 降低并写入 missingEvidence。",
     "估值低估是硬约束：valuation<40 时 score 不得超过60；valuation<55 时 score 不得超过70，除非 recommendationLevel 明确说明是非低估观察标的。",
     "供不应求必须有供给偏紧、产能满载、交付周期、排产饱满、库存紧张、涨价、配额供应或订单超过产能等证据；仅有需求增加不能等同供不应求，只能写成需求改善线索并降低 supplyDemand 分。",
@@ -314,18 +342,18 @@ async function callCodexResearchAnalysis(context) {
 }
 
 async function callResearchAnalysisModel(context) {
-  const body = {
+  const body = appendOpenAiWebSearch({
     model: OPENAI_MODEL,
     input: [
       {
         role: "system",
         content:
-          "你是严谨的买方行业研究整理助手。必须用中文输出，只能基于用户提供或系统自动发现的多源资料、网页正文和搜索摘要做归纳，不得给买卖建议或目标价。sources.impactScore 只是影响力代理分，不是真实阅读量。source.freshnessStatus=background 或只含 2024/2023 的资料只能作为历史背景。分析必须参考三条调研入口：生活/产品的新业态新品新应用，专业数据中的财报调研交流投研、券商个股/行业数据、行业数据库和交易所公告景气信号，新闻/政策中的扶持和产业建设。targets 是低估候选与高景气观察标的的全集，必须逐项验证行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场，并按七项龙头潜力标准输出证据。必须优先返回估值相对低估或合理且有估值证据的候选；高景气但估值不低或估值未确认的公司仍要保留为产业锚或观察标的，不能因为估值不足直接从 targets 删除。"
+          "你是严谨的买方行业研究整理助手。必须用中文输出，优先使用用户提供或系统自动发现的多源资料；关键事实不足时使用 web_search 补证。不得给买卖建议或目标价。sources.impactScore 只是影响力代理分，不是真实阅读量。source.freshnessStatus=background 或只含 2024/2023 的资料只能作为历史背景。分析必须参考生活/产品、专业数据、新闻/政策三条调研入口。targets 必须逐项验证行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场和七项龙头潜力证据。"
       },
       {
         role: "user",
         content:
-          "请汇总下面 JSON 中的公告、财报、券商数据、行业数据、政策新闻、研报等多源资料，找出当前景气行业和研究标的。必须按 context.investigationFramework 做交叉审视：生活/产品入口看新业态、新品、新应用和市场拓展；专业数据入口看财报、调研、交流、投研、券商个股/行业数据、行业数据库和交易所公告中的景气上行、拐点和爆满；新闻/政策入口看政策扶持、产业建设和公司发展。优先寻找持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且供不应求/卖方市场的公司。hotIndustries 必须说明渗透率/阶段、技术/市场/需求/价格拐点、瓶颈环节和排除红线。targets 是低估候选与高景气观察标的的全集；对所有有公司级来源线索的标的按行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场五项给 0-100 分和证据，并输出 leaderValidation：业绩超高增速、新产品/新市场、大天花板、满产排队溢价、计算器测算、管理层验证、机构/筹码验证。估值低估必须有 PE/PB/PS/PEG、历史分位、同业比较、现金流收益率或市值利润匹配证据；valuation<55 的高景气龙头应写成产业锚/观察标的，不要排在 valuation>=60 的低估候选前面，但不能仅因估值不足从 targets 删除。估值没有证据就降分并写缺口，同时建议继续补搜低估、滞涨、二线龙头或估值分位更低的替代候选；如果输入中出现可识别上市公司，targets 不得为空。只有需求增加不能等同供不应求。不得把“没有研报”本身作为缺口，只有公告、数据、政策、新闻等替代来源也无法验证时才写证据不足。必须标明证据来源和置信度，区分正文证据与搜索摘要线索；资料不足时写待验证，不得编造事实或公司。若为自动发现资料，请说明真实阅读量不可得，影响力分仅用于来源排序。请返回符合 schema 的 JSON。\n\n" +
+          "请汇总下面 JSON 中的公告、财报、券商数据、行业数据、政策新闻、研报等多源资料，找出当前景气行业和研究标的。输入资料不足时必须调用 web_search 继续补证。" + MANDATORY_WEB_RESEARCH_RULE + "必须按 context.investigationFramework 做交叉审视：生活/产品入口看新业态、新品、新应用和市场拓展；专业数据入口看财报、调研、交流、投研、券商个股/行业数据、行业数据库和交易所公告中的景气上行、拐点和爆满；新闻/政策入口看政策扶持、产业建设和公司发展。优先寻找持续高成长、持续出新品、持续拓市场、产品出现新应用场景、符合产业趋势且供不应求/卖方市场的公司。hotIndustries 必须说明渗透率/阶段、技术/市场/需求/价格拐点、瓶颈环节和排除红线。targets 是低估候选与高景气观察标的的全集；对所有有公司级来源线索的标的按行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场五项给 0-100 分和证据，并输出 leaderValidation：业绩超高增速、新产品/新市场、大天花板、满产排队溢价、计算器测算、管理层验证、机构/筹码验证。估值低估必须有 PE/PB/PS/PEG、历史分位、同业比较、现金流收益率或市值利润匹配证据；valuation<55 的高景气龙头应写成产业锚/观察标的，不要排在 valuation>=60 的低估候选前面，但不能仅因估值不足从 targets 删除。估值没有证据就降分并写缺口，同时继续联网补搜低估、滞涨、二线龙头或估值分位更低的替代候选；如果输入中出现可识别上市公司，targets 不得为空。只有需求增加不能等同供不应求。不得把“没有研报”本身作为缺口，必须改查公告、数据、政策、新闻等替代来源。必须标明证据来源和置信度，区分正文证据与搜索摘要线索；不得编造事实或公司。若为自动发现资料，请说明真实阅读量不可得，影响力分仅用于来源排序。请返回符合 schema 的 JSON。\n\n" +
           JSON.stringify(context)
       }
     ],
@@ -338,7 +366,7 @@ async function callResearchAnalysisModel(context) {
       }
     },
     max_output_tokens: 3200
-  };
+  });
   const response = await fetchOpenAiResponse(body);
   const text = extractOpenAiText(response);
   if (!text) throw new Error("OpenAI 返回为空");
@@ -382,7 +410,9 @@ async function callCodexResearchPlan(context) {
   await fs.writeFile(schemaFile, JSON.stringify(researchPlanResponseSchema(), null, 2));
   const prompt = [
     "你是买方行业研究任务规划员。",
-    "这是只读规划任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议或目标价。",
+    "这是只读规划任务：不要修改文件，不要运行本地命令，不要给买卖建议或目标价。",
+    "若 marketPulse 或用户输入不足以形成可执行计划，必须联网搜索近期行业与公司线索后再规划。",
+    MANDATORY_WEB_RESEARCH_RULE,
     "目标是为调研雷达生成一个可执行的多源调研计划，后续服务端会按你给出的 queries 搜索、抓取和汇总资料。",
     "如果 context.marketPulse 存在，说明服务端已经联网抓取了近期市场脉冲线索；你必须先从这些线索中提炼候选热点，再生成 searchTopics，不要使用固定行业名单或自身记忆替代近期线索。",
     "如果用户没有输入主题且 marketPulse 为空，才制定宽口径自动发现方案。",
@@ -429,7 +459,7 @@ async function callCodexResearchPlan(context) {
 }
 
 async function callResearchPlanModel(context) {
-  const body = {
+  const body = appendOpenAiWebSearch({
     model: OPENAI_MODEL,
     input: [
       {
@@ -440,7 +470,7 @@ async function callResearchPlanModel(context) {
       {
         role: "user",
         content:
-          "请基于下面 JSON 生成调研雷达的多源调研计划。如果 marketPulse 存在，必须先从近期市场脉冲线索中提炼候选热点，再生成 searchTopics，不能使用固定行业名单或自身记忆替代近期线索。计划要覆盖三条入口：生活/产品的新业态新品新应用，专业数据中的财报调研交流投研、券商个股/行业数据、行业数据库和交易所公告景气信号，新闻/政策中的扶持和产业建设。计划还要服务后续推荐候选标的筛选：行业景气、业绩高增、增长持续性、估值低估、供不应求/卖方市场，并覆盖七项龙头验证：业绩超高增速、新产品/新市场、大天花板、满产排队溢价、计算器测算、管理层验证、机构/筹码验证。必须安排政策原文、产品/客户/销量、公司财报/IR/订单/现金流、估值分位/同业比较、管理层增减持、机构持仓/股东户数六类补证查询；还必须安排低估候选专项搜索，围绕高景气行业查低估、滞涨、二线龙头、估值分位、PE/PB/PS/PEG、同业比较、现金流收益率和市值利润匹配，避免最后只返回已充分定价的热门龙头。如果没有研报，要主动使用公告、数据页、政策和新闻等替代来源。searchTopics.queries 要能直接用于搜索引擎；validationChecklist 要说明如何验证证据和反证。请返回符合 schema 的 JSON。\n\n" +
+          "请基于下面 JSON 生成调研雷达的多源调研计划。marketPulse 不足时必须调用 web_search 获取近期市场线索。" + MANDATORY_WEB_RESEARCH_RULE + "如果 marketPulse 存在，先从近期市场脉冲提炼候选热点，再生成 searchTopics，不能用固定行业名单或自身记忆替代近期线索。计划覆盖生活/产品、专业数据、新闻/政策三条入口，并服务行业景气、业绩高增、增长持续性、估值低估、供需和七项龙头验证。必须安排政策原文、产品/客户/销量、公司财报/IR/订单/现金流、估值分位/同业比较、管理层增减持、机构持仓/股东户数六类补证查询。searchTopics.queries 要能直接用于搜索引擎。请返回符合 schema 的 JSON。\n\n" +
           JSON.stringify(context)
       }
     ],
@@ -453,7 +483,7 @@ async function callResearchPlanModel(context) {
       }
     },
     max_output_tokens: 1600
-  };
+  });
   const response = await fetchOpenAiResponse(body);
   const text = extractOpenAiText(response);
   if (!text) throw new Error("OpenAI 返回为空");
@@ -497,7 +527,9 @@ async function callCodexResearchVerification(context) {
   await fs.writeFile(schemaFile, JSON.stringify(researchVerificationResponseSchema(), null, 2));
   const prompt = [
     "你是买方研究质控员。",
-    "这是只读验证任务：不要修改文件，不要运行命令，不要联网检索，不要给买卖建议或目标价。",
+    "这是只读验证任务：不要修改文件，不要运行本地命令，不要给买卖建议或目标价。",
+    "发现关键验证项缺证据时，必须先联网搜索核验；能直接补证的内容应写入验证结论，搜索后仍无公开披露的再生成 missingQueries。",
+    MANDATORY_WEB_RESEARCH_RULE,
     "请检查 analysis 是否兑现 plan 和 investigationFramework：三条调研入口是否覆盖，结论是否有来源证据，是否混用了正文证据和搜索摘要线索，是否遗漏反证/风险。",
     "如果当前结论依赖 source.freshnessStatus=background、2024/2023 旧资料或 timeWindow 外材料，而缺少 2026/近期补证，必须判为 needs_more_research。",
     "请重点验证推荐候选标的是否逐项覆盖：行业景气、业绩涨幅、增长持续性、价值低估、供不应求/卖方市场，以及七项龙头验证：业绩超高增速、新产品/新市场、大天花板、满产排队溢价、计算器测算、管理层验证、机构/筹码验证；缺估值、供需、持续性、管理层、机构或测算证据时必须在 missingQueries 补搜。",
@@ -541,7 +573,7 @@ async function callCodexResearchVerification(context) {
 }
 
 async function callResearchVerificationModel(context) {
-  const body = {
+  const body = appendOpenAiWebSearch({
     model: OPENAI_MODEL,
     input: [
       {
@@ -552,7 +584,7 @@ async function callResearchVerificationModel(context) {
       {
         role: "user",
         content:
-          "请验证下面 JSON 中的调研雷达结果。检查是否覆盖计划和三条调研入口，区分正文证据与搜索摘要线索，指出证据缺口、反证和需要补搜的查询。尤其检查 targets 是否分别有行业景气、业绩涨幅、增长持续性、估值低估、供不应求/卖方市场证据，以及 leaderValidation 七项证据；不能把需求增加直接当作供不应求。若有旧资料替代近期资料、估值证据不足、政策原文不足、生活/产品入口不足、公司覆盖不均衡、供需硬证据不足、管理层增减持缺失、机构/筹码验证缺失，status 必须是 needs_more_research 或 insufficient，并在 missingQueries 写可执行补搜。不要把“缺少研报”作为唯一缺口；必须要求补搜公告、财报/IR、券商数据页、行业数据库、政策原文、招投标、管理层持股公告、机构持仓或可信新闻等替代来源。请返回符合 schema 的 JSON。\n\n" +
+          "请验证下面 JSON 中的调研雷达结果。发现关键证据不足时必须调用 web_search 直接核验。" + MANDATORY_WEB_RESEARCH_RULE + "检查是否覆盖计划和三条调研入口，区分正文证据与搜索摘要线索，指出反证；尤其检查 targets 的行业景气、业绩涨幅、增长持续性、估值、供需和 leaderValidation 七项证据。能联网补证的不要只生成 missingQueries；联网后仍无公开披露时，才记录具体查询。请返回符合 schema 的 JSON。\n\n" +
           JSON.stringify(context)
       }
     ],
@@ -565,7 +597,7 @@ async function callResearchVerificationModel(context) {
       }
     },
     max_output_tokens: 1400
-  };
+  });
   const response = await fetchOpenAiResponse(body);
   const text = extractOpenAiText(response);
   if (!text) throw new Error("OpenAI 返回为空");
@@ -623,6 +655,10 @@ module.exports = {
   callResearchPlanModel,
   callConfiguredResearchPlanProvider,
   callCodexResearchVerification,
+  CODEX_WEB_SEARCH,
+  OPENAI_WEB_SEARCH,
+  MANDATORY_WEB_RESEARCH_RULE,
+  appendOpenAiWebSearch,
   callResearchVerificationModel,
   callConfiguredResearchVerificationProvider
 };

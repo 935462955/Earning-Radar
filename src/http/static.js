@@ -28,6 +28,8 @@ async function serveStatic(req, res, pathname) {
   if (filePath === "/calendar") filePath = "/calendar.html";
   if (filePath === "/ashare") filePath = "/ashare.html";
   if (filePath === "/ashare-calendar") filePath = "/ashare-calendar.html";
+  if (filePath === "/hk") filePath = "/hk.html";
+  if (filePath === "/hk-calendar") filePath = "/hk-calendar.html";
   if (filePath === "/financials") filePath = "/financials.html";
   if (filePath === "/watchlist") filePath = "/watchlist.html";
   if (filePath === "/research") filePath = "/research.html";

@@ -60,7 +60,7 @@ async function buildAnalysisEvidencePackage(financials, profile, force = false, 
       external.industryView,
       industryStatus,
       "未匹配本地行业配置，已根据行业/主营生成默认框架；不能替代实时价格、订单和库存数据",
-      "config/analysis-context.local.json 未匹配到行业上下文，AI 只能基于财务和公司资料判断"
+      "本地行业上下文未匹配，模型需联网检索行业原始资料补证"
     )
   };
   const companyCoverage = {

@@ -36,7 +36,8 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
       const netIncome = metricGrowthCell(row.metrics.netIncome);
       const margin = [
         row.metrics.grossMarginDelta != null ? `毛 ${pctPoint(row.metrics.grossMarginDelta)}` : "",
-        row.metrics.operatingMarginDelta != null ? `营 ${pctPoint(row.metrics.operatingMarginDelta)}` : ""
+        row.metrics.operatingMarginDelta != null ? `营 ${pctPoint(row.metrics.operatingMarginDelta)}` : "",
+        payload.market === "hk" && row.metrics.netMargin != null ? `净 ${(row.metrics.netMargin * 100).toFixed(1)}%` : ""
       ]
         .filter(Boolean)
         .join(" / ");
@@ -82,7 +83,7 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
         <td class="link-cell">
           ${stockLinksHtml(row, payload.market)}
           <a href="${escapeHtml(row.filing.url)}" target="_blank" rel="noreferrer">${row.sourceType === "forecast" ? "预告" : "财报"}</a>
-          <a href="${escapeHtml(financialsUrl(row.symbol, payload.market, row.name))}" target="_blank" rel="noreferrer">财务分析</a>
+          ${payload.market === "hk" ? "" : `<a href="${escapeHtml(financialsUrl(row.symbol, payload.market, row.name))}" target="_blank" rel="noreferrer">财务分析</a>`}
           <button
             class="watchlist-add-button"
             type="button"

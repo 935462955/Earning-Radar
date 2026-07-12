@@ -5,9 +5,10 @@
   "description": "US and China A-share earnings radar with ranking and calendar pages.",
   "type": "commonjs",
   "scripts": {
+    "test": "node --test",
     "start": "node server.js",
     "dev": "node scripts/dev.js",
-    "dev:server": "node --watch server.js",
+    "dev:server": "DEV_SERVER_ONLY=1 node scripts/dev.js",
     "dev:web": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1"

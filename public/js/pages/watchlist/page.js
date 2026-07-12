@@ -13,7 +13,7 @@ import {
 } from "../ranking/cells.js";
 
 function marketLabel(market) {
-  return market === "cn" ? "A股" : "美股";
+  return market === "cn" ? "A股" : market === "hk" ? "港股" : "美股";
 }
 
 function addedMeta(item) {

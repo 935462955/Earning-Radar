@@ -55,7 +55,9 @@ export function renderDiagnostics(payload) {
   ];
   const hardIssues = diagnosticsTotal(counts, hardIssueKeys);
   const selected = payload.totals.selectedForAnalysis ?? payload.totals.enriched;
-  if (payload.market === "cn") {
+  if (payload.market === "hk") {
+    $("#coverage-summary").textContent = `港股主板市值分析池 ${payload.totals.configured} 家，取得最近报告期数据 ${payload.totals.scanned} 家，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，最终入榜 ${payload.totals.ranked} 家。`;
+  } else if (payload.market === "cn") {
     const actualCount = payload.totals.actualFilings ?? counts.actualFilings ?? payload.totals.scanned;
     const forecastCount = payload.totals.performanceForecasts ?? counts.forecastRows ?? 0;
     const forecastUsed = payload.totals.forecastUsed ?? counts.forecastUsed ?? 0;
@@ -70,7 +72,10 @@ export function renderDiagnostics(payload) {
   badge.textContent = hardIssues ? `${hardIssues} 个需检查项` : "无接口/解析失败";
   badge.classList.toggle("has-issues", hardIssues > 0);
 
-  const categories = payload.market === "cn" ? [
+  const categories = payload.market === "hk" ? [
+    ["manualCompanyMissing", "指定公司未匹配", "failure"],
+    ["financialFetchFailures", "港股财务指标读取失败", "failure"]
+  ] : payload.market === "cn" ? [
     ["manualCompanyMissing", "指定公司未匹配", "failure"],
     ["marketDataMissing", "估值/市值数据缺失", "failure"],
     ["textDocsMissing", "财报 PDF 缺失", "failure"],
@@ -108,4 +113,3 @@ export function renderDiagnostics(payload) {
     })
     .join("");
 }
-

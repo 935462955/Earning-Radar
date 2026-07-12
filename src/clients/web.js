@@ -3,6 +3,13 @@ const { hashKey, readCache, writeCache } = require("../core/cache");
 const { decodeHtmlEntities, textFromHtmlFragment } = require("../core/htmlText");
 const { fetchWithTimeout } = require("../core/httpClient");
 
+const GOOGLE_SEARCH_API_KEY = String(process.env.GOOGLE_SEARCH_API_KEY || "").trim();
+const GOOGLE_SEARCH_CX = String(process.env.GOOGLE_SEARCH_CX || "").trim();
+
+function googleSearchConfigured() {
+  return Boolean(GOOGLE_SEARCH_API_KEY && GOOGLE_SEARCH_CX);
+}
+
 async function cachedPublicText(url, force = false, ttl = WEB_CONTEXT_TTL, headers = {}) {
   const name = `public-text-${hashKey(url)}.json`;
   if (!force) {
@@ -135,8 +142,51 @@ async function fetchBingSearchResults(query, force = false, limit = WEB_CONTEXT_
   };
 }
 
+async function fetchGoogleSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
+  if (!googleSearchConfigured()) throw new Error("Google Programmable Search 未配置");
+  const safeLimit = Math.max(1, Math.min(10, Number(limit) || WEB_CONTEXT_RESULTS_LIMIT));
+  const cacheName = `google-search-${hashKey(`${query}:${safeLimit}`)}.json`;
+  if (!force) {
+    const cached = await readCache(cacheName, WEB_CONTEXT_TTL);
+    if (cached?.results) return cached;
+  }
+  const url = new URL("https://customsearch.googleapis.com/customsearch/v1");
+  url.searchParams.set("key", GOOGLE_SEARCH_API_KEY);
+  url.searchParams.set("cx", GOOGLE_SEARCH_CX);
+  url.searchParams.set("q", query);
+  url.searchParams.set("num", String(safeLimit));
+  const response = await fetchWithTimeout(url.href, {
+    timeoutMs: 20000,
+    headers: { Accept: "application/json" }
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Google Search API ${response.status}: ${text.slice(0, 180)}`);
+  const payload = JSON.parse(text);
+  const result = {
+    query,
+    url: "https://programmablesearchengine.google.com/",
+    results: (Array.isArray(payload.items) ? payload.items : []).slice(0, safeLimit).map((item) => ({
+      title: item.title || "",
+      url: item.link || "",
+      snippet: item.snippet || "",
+      source: "Google Programmable Search"
+    }))
+  };
+  await writeCache(cacheName, { ...result, fetchedAt: new Date().toISOString() });
+  return result;
+}
+
 async function fetchWebSearchResults(query, force = false, limit = WEB_CONTEXT_RESULTS_LIMIT) {
   const failures = [];
+  if (googleSearchConfigured()) {
+    try {
+      const google = await fetchGoogleSearchResults(query, force, limit);
+      if (google.results.length) return google;
+      failures.push({ source: "Google Programmable Search", reason: "未返回搜索结果" });
+    } catch (error) {
+      failures.push({ source: "Google Programmable Search", reason: error.message });
+    }
+  }
   try {
     const duck = await fetchDuckDuckGoSearchResults(query, force, limit);
     if (duck.results.length) return duck;
@@ -200,6 +250,8 @@ module.exports = {
   parseBingResults,
   fetchDuckDuckGoSearchResults,
   fetchBingSearchResults,
+  fetchGoogleSearchResults,
+  googleSearchConfigured,
   fetchWebSearchResults,
   flattenWebSearchResults
 };

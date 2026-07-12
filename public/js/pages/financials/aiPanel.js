@@ -42,6 +42,38 @@ function renderEvidenceCoverage(evidencePackage) {
   </div>`;
 }
 
+function classifyEvidenceGap(text = "") {
+  const value = String(text || "");
+  if (/尚未发布|尚未披露|需等待|半年报|半年度报告|后续季度/i.test(value)) return "pendingDisclosure";
+  if (/专属GWh|公司.*未披露|未披露.*产能|良率|利用率|接电率|在线率|单站投资|运营成本|盈利模型/i.test(value)) return "companyUndisclosed";
+  if (/搜索失败|抓取失败|未找到|未稳定返回|fetch failed|403/i.test(value)) return "searchFailed";
+  return "researchable";
+}
+
+function renderClassifiedEvidenceGaps(items = []) {
+  const groups = {
+    researchable: { label: "可继续查询或估算", items: [] },
+    pendingDisclosure: { label: "等待正式披露", items: [] },
+    companyUndisclosed: { label: "公司未公开精确数据", items: [] },
+    searchFailed: { label: "本轮搜索/抓取未成功", items: [] }
+  };
+  for (const item of Array.isArray(items) ? items : []) groups[classifyEvidenceGap(item)].items.push(item);
+  const sections = Object.values(groups)
+    .filter((group) => group.items.length)
+    .map((group) => `<div class="ai-gap-classified-group"><strong>${escapeHtml(group.label)}</strong>${renderListHtml(group.items)}</div>`)
+    .join("");
+  return sections || renderListHtml([], "没有剩余关键缺口。");
+}
+
+function gapReviewStatusLabel(status = "") {
+  return {
+    supplemented_but_remaining_gaps: "已补证，仍有披露边界",
+    supplemented: "已完成补证",
+    complete: "补证完成",
+    no_gaps: "无关键缺口"
+  }[status] || status || "待复核";
+}
+
 function renderGapReview(payload = {}) {
   const review = payload.gapReview || payload.analysis?.gapReview;
   const rounds = Array.isArray(payload.gapRounds) ? payload.gapRounds : [];
@@ -52,7 +84,7 @@ function renderGapReview(payload = {}) {
         <h3>AI 缺口复核与补证</h3>
         <p>${escapeHtml(review?.summary || (rounds.length ? `已执行 ${rounds.length} 轮补证。` : "暂无补证复核。"))}</p>
       </div>
-      <span>${escapeHtml(review?.status || (rounds.length ? "supplemented" : "none"))}</span>
+      <span>${escapeHtml(gapReviewStatusLabel(review?.status || (rounds.length ? "supplemented" : "none")))}</span>
     </div>
     ${
       rounds.length
@@ -63,6 +95,7 @@ function renderGapReview(payload = {}) {
                 <strong>第 ${escapeHtml(round.round || "")} 轮 · ${escapeHtml(round.supplementStatus || round.status || "")}</strong>
                 <p>${escapeHtml(round.summary || "")}</p>
                 <small>查询 ${escapeHtml((round.queries || []).length)} 条 · 结果 ${escapeHtml(round.resultCount || 0)} 条 · 正文 ${escapeHtml(round.fetchedDocumentCount || 0)} 个</small>
+                ${round.reanalysisMode ? `<small>补证方式：${escapeHtml(round.reanalysisMode)}</small>` : ""}
               </div>`
             )
             .join("")}
@@ -75,11 +108,11 @@ function renderGapReview(payload = {}) {
         ${renderListHtml(review?.filledGaps || [])}
       </div>
       <div>
-        <h4>仍缺</h4>
-        ${renderListHtml(review?.remainingGaps || [])}
+        <h4>证据边界</h4>
+        ${renderClassifiedEvidenceGaps(review?.remainingGaps || [])}
       </div>
       <div>
-        <h4>下一轮查询</h4>
+        <h4>可继续查询</h4>
         ${renderListHtml(review?.nextQueries || [])}
       </div>
     </div>
@@ -168,6 +201,186 @@ function bindRerunButton(onRerun) {
   $("#rerun-financial-ai")?.addEventListener("click", () => onRerun?.(true));
 }
 
+function formatAnalysisDuration(value) {
+  const milliseconds = Math.max(0, Number(value) || 0);
+  if (milliseconds < 1000) return `${(milliseconds / 1000).toFixed(1)}秒`;
+  const seconds = Math.floor(milliseconds / 1000);
+  if (seconds < 60) return `${seconds}秒`;
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes}分${String(remainingSeconds).padStart(2, "0")}秒`;
+}
+
+function progressDetailText(detail = {}) {
+  const labels = {
+    periods: "报告期",
+    documents: "正文",
+    coverage: "资料类别",
+    queries: "查询",
+    results: "结果",
+    gaps: "缺口",
+    newDocuments: "新增正文",
+    searchResults: "搜索结果",
+    adapter: "行业",
+    industry: "行业",
+    sector: "板块",
+    source: "来源",
+    provider: "提供方",
+    model: "模型",
+    modelStage: "阶段",
+    modelToolMode: "执行方式",
+    researchMode: "补证方式",
+    rawResults: "原始结果",
+    failedSearches: "搜索失败",
+    failedDocuments: "正文失败",
+    searchConcurrency: "搜索并发",
+    documentConcurrency: "正文并发",
+    documentLimit: "正文上限"
+  };
+  return Object.entries(detail)
+    .filter(([key, value]) => {
+      if (value === "" || value === null || value === undefined || typeof value === "boolean") return false;
+      if (["slowSearches", "slowDocuments", "searchMs", "fetchMs", "filterMs"].includes(key)) return false;
+      if (["modelInput", "modelFocus", "modelSearchHints", "modelEvidenceTitles", "modelToolVisibility"].includes(key)) return false;
+      if (Array.isArray(value) || typeof value === "object") return false;
+      return true;
+    })
+    .map(([key, value]) => `${labels[key] || key} ${value}`)
+    .join(" · ");
+}
+
+function renderModelInputStats(input = {}) {
+  if (!input || typeof input !== "object") return "";
+  const labels = {
+    periods: "报告期",
+    annualReference: "年度参考",
+    evidenceDocuments: "财报/公告正文",
+    externalDocuments: "外部正文",
+    riskExcerpts: "风险摘录",
+    gapSupplementRounds: "补证轮次"
+  };
+  const rows = Object.entries(labels)
+    .map(([key, label]) => [label, input[key]])
+    .filter(([, value]) => Number(value) > 0);
+  if (!rows.length) return "";
+  return `<div class="ai-progress-breakdown model-input">
+    ${rows
+      .map(([label, value]) => `<span>${escapeHtml(label)} <strong>${escapeHtml(value)}</strong></span>`)
+      .join("")}
+  </div>`;
+}
+
+function renderProgressDetailList(title, items = []) {
+  if (!Array.isArray(items) || !items.length) return "";
+  return `<div class="ai-progress-detail-list">
+    <span>${escapeHtml(title)}</span>
+    ${items
+      .slice(0, 5)
+      .map((item) => `<small>${escapeHtml(item)}</small>`)
+      .join("")}
+  </div>`;
+}
+
+function renderModelProgressDetails(detail = {}) {
+  const hasModelDetail = detail.modelInput ||
+    detail.modelFocus?.length ||
+    detail.modelSearchHints?.length ||
+    detail.modelEvidenceTitles?.length ||
+    detail.modelToolVisibility;
+  if (!hasModelDetail) return "";
+  return [
+    renderModelInputStats(detail.modelInput),
+    detail.modelToolVisibility
+      ? `<div class="ai-progress-model-note">${escapeHtml(detail.modelToolVisibility)}</div>`
+      : "",
+    renderProgressDetailList("模型关注点", detail.modelFocus),
+    renderProgressDetailList("可用检索词 / 补证查询", detail.modelSearchHints),
+    renderProgressDetailList("证据输入标题", detail.modelEvidenceTitles)
+  ].filter(Boolean).join("");
+}
+
+function renderProgressTimingBreakdown(detail = {}) {
+  const rows = [
+    ["搜索", detail.searchMs],
+    ["筛选", detail.filterMs],
+    ["抓正文", detail.fetchMs]
+  ].filter(([, value]) => Number(value) > 0);
+  if (!rows.length) return "";
+  return `<div class="ai-progress-breakdown">
+    ${rows
+      .map(([label, value]) => `<span>${escapeHtml(label)} <strong>${escapeHtml(formatAnalysisDuration(value))}</strong></span>`)
+      .join("")}
+  </div>`;
+}
+
+function renderSlowTimingItems(title, items = []) {
+  if (!Array.isArray(items) || !items.length) return "";
+  return `<div class="ai-progress-slow">
+    <span>${escapeHtml(title)}</span>
+    ${items
+      .slice(0, 3)
+      .map((item) => {
+        const label = item.label || item.url || "--";
+        const suffix = item.count ? ` · 结果 ${item.count}` : item.status && item.status !== "ok" ? ` · ${item.status}` : "";
+        return `<small>${escapeHtml(formatAnalysisDuration(item.durationMs))} · ${escapeHtml(label)}${escapeHtml(suffix)}</small>`;
+      })
+      .join("")}
+  </div>`;
+}
+
+function renderProgressStepDetails(detail = {}) {
+  return [
+    renderModelProgressDetails(detail),
+    renderProgressTimingBreakdown(detail),
+    renderSlowTimingItems("最慢搜索", detail.slowSearches),
+    renderSlowTimingItems("最慢正文抓取", detail.slowDocuments)
+  ].filter(Boolean).join("");
+}
+
+function renderAnalysisProgress(progress = null, { final = false } = {}) {
+  const steps = Array.isArray(progress?.steps) ? progress.steps : [];
+  const current = progress?.currentStep || null;
+  const elapsedMs = progress?.elapsedMs || 0;
+  const completedCount = steps.filter((step) => step.status === "completed").length;
+  const timeline = [
+    ...steps,
+    ...(current ? [{ ...current, status: "running" }] : [])
+  ];
+  return `<div class="ai-analysis-progress ${final ? "final" : "running"}">
+    <div class="ai-progress-head">
+      <div>
+        <span>${final ? "本次分析耗时" : "实时分析进度"}</span>
+        <strong>${escapeHtml(formatAnalysisDuration(elapsedMs))}</strong>
+      </div>
+      <p>${escapeHtml(
+        final
+          ? `完成 ${completedCount} 个步骤`
+          : current?.message || (progress ? "正在准备下一步..." : "正在启动分析任务...")
+      )}</p>
+    </div>
+    <div class="ai-progress-timeline">
+      ${
+        timeline.length
+          ? timeline.map((step) => {
+              const detail = progressDetailText(step.detail);
+              const stepDetails = renderProgressStepDetails(step.detail);
+              return `<div class="ai-progress-step ${escapeHtml(step.status || "completed")}">
+                <i aria-hidden="true"></i>
+                <div>
+                  <strong>${escapeHtml(step.message || step.stage || "分析步骤")}</strong>
+                  ${detail ? `<small>${escapeHtml(detail)}</small>` : ""}
+                  ${stepDetails}
+                </div>
+                <time>${escapeHtml(formatAnalysisDuration(step.durationMs))}</time>
+              </div>`;
+            }).join("")
+          : `<div class="ai-progress-step running"><i aria-hidden="true"></i><div><strong>创建分析任务</strong><small>等待服务端返回第一步进度</small></div><time>0.0秒</time></div>`
+      }
+    </div>
+    ${!final ? `<p class="ai-progress-note">流程：财务数据 → 公司/行业资料 → 财报证据 → 首轮模型 → 按缺口联网补证。服务端优先抓取可审计正文；抓取失败时由 Codex 直接联网兜底补证。</p>` : ""}
+  </div>`;
+}
+
 export function renderFinancialAiPanel(payload, { onRerun } = {}) {
   const panel = $("#financial-ai-panel");
   if (!panel) return;
@@ -178,14 +391,15 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
   }
   panel.hidden = false;
   if (payload.status === "loading") {
+    const progress = payload.analysisProgress || null;
     panel.innerHTML = `<section class="ai-analysis-card">
       <div class="ai-analysis-header">
         <div>
           <span>大模型分析</span>
-          <h2>正在分析财务报表...</h2>
+          <h2>${escapeHtml(progress?.currentStep?.message || "正在分析财务报表...")}</h2>
         </div>
       </div>
-      <p class="muted">仅在本次点击后调用模型，分析输入为当前页面已展示的结构化财务数据、公司主营资料和本地宏观行业上下文。</p>
+      ${renderAnalysisProgress(progress)}
     </section>`;
     return;
   }
@@ -212,6 +426,7 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
         <button class="secondary-button" id="rerun-financial-ai" type="button">重试</button>
       </div>
       <p class="bad">${escapeHtml(payload.message || "调用失败")}</p>
+      ${payload.analysisProgress ? renderAnalysisProgress(payload.analysisProgress, { final: true }) : ""}
     </section>`;
     bindRerunButton(onRerun);
     return;
@@ -237,7 +452,7 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
     </div>
     <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
     <div class="ai-overall">${escapeHtml(analysis.overall || "")}</div>
-    ${renderMinesweeper(payload)}
+    ${payload.analysisProgress ? renderAnalysisProgress(payload.analysisProgress, { final: true }) : ""}
     ${renderGapReview(payload)}
     ${renderEvidenceCoverage(payload.evidencePackage)}
     <div class="ai-analysis-grid">
@@ -261,4 +476,52 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
     <p class="ai-disclaimer">${escapeHtml(analysis.disclaimer || "本分析仅基于公开结构化财务数据，不构成投资建议。")}</p>
   </section>`;
   bindRerunButton(onRerun);
+}
+
+export function renderFinancialMinesweeperPanel(payload = {}) {
+  const panel = $("#financial-minesweeper-panel");
+  if (!panel) return;
+  if (!payload || payload.status === "missing") {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.hidden = false;
+  if (payload.status === "loading") {
+    panel.innerHTML = `<section class="ai-analysis-card">
+      <div class="ai-analysis-header">
+        <div>
+          <span>财报排雷</span>
+          <h2>正在执行 Minesweeper 结构化预检...</h2>
+        </div>
+      </div>
+      <p class="muted">本次只运行财报排雷，不调用 AI 分析模型。</p>
+    </section>`;
+    return;
+  }
+  if (payload.status === "error") {
+    panel.innerHTML = `<section class="ai-analysis-card">
+      <div class="ai-analysis-header">
+        <div>
+          <span>财报排雷</span>
+          <h2>排雷失败</h2>
+        </div>
+      </div>
+      <p class="bad">${escapeHtml(payload.message || "调用失败")}</p>
+    </section>`;
+    return;
+  }
+  panel.innerHTML = `<section class="ai-analysis-card">
+    <div class="ai-analysis-header">
+      <div>
+        <span>财报排雷</span>
+        <h2>${escapeHtml(payload.symbol || "")} ${escapeHtml(payload.name || "")}</h2>
+      </div>
+      <div class="ai-analysis-actions">
+        <small>${escapeHtml(payload.source || "结构化财务数据预检")} · ${escapeHtml(formatDateTime(payload.generatedAt))} · ${escapeHtml(formatAnalysisDuration(payload.elapsedMs))}</small>
+      </div>
+    </div>
+    ${renderMinesweeper(payload)}
+    <p class="ai-disclaimer">本排雷为结构化财务数据预检，PDF 附注、审计报告、客户供应商、问询函等缺口会保留为待核验项。</p>
+  </section>`;
 }

@@ -4,17 +4,18 @@ const { emitProgress } = require("../../core/progress");
 const { ashareSecucodeFromCode } = require("../ashare/market");
 const { fetchAshareHistoricalPriceData } = require("../ashare/prices");
 const { fetchNasdaqHistoricalPrices } = require("../us/prices");
+const { fetchHkHistoricalPriceData } = require("../hk/prices");
 const { buildAnnouncementPreview } = require("./reactionPreview");
 const { buildAnnouncementReaction } = require("./reactionWindow");
 
 async function fetchAnnouncementReaction(row, market, force = false) {
   const eventDate = row?.filing?.filingDate || "";
   if (!eventDate) {
-    return buildAnnouncementReaction("", [], market === "cn" ? "东方财富日 K" : "Nasdaq historical");
+    return buildAnnouncementReaction("", [], market === "cn" ? "东方财富日 K" : market === "hk" ? "东方财富港股日 K" : "Nasdaq historical");
   }
   const event = parseDate(eventDate);
   if (!event) {
-    return buildAnnouncementReaction("", [], market === "cn" ? "东方财富日 K" : "Nasdaq historical");
+    return buildAnnouncementReaction("", [], market === "cn" ? "东方财富日 K" : market === "hk" ? "东方财富港股日 K" : "Nasdaq historical");
   }
   const fromDate = toDateOnly(addDays(event, -140));
   const endByEvent = toDateOnly(addDays(event, 60));
@@ -23,9 +24,10 @@ async function fetchAnnouncementReaction(row, market, force = false) {
   if (toDate < fromDate) {
     return buildAnnouncementReaction(eventDate, [], market === "cn" ? "东方财富日 K" : "Nasdaq historical");
   }
-  const priceData =
-    market === "cn"
-      ? await fetchAshareHistoricalPriceData(ashareSecucodeFromCode(row.symbol), fromDate, toDate, force)
+  const priceData = market === "cn"
+    ? await fetchAshareHistoricalPriceData(ashareSecucodeFromCode(row.symbol), fromDate, toDate, force)
+    : market === "hk"
+      ? await fetchHkHistoricalPriceData(row.symbol, fromDate, toDate, force)
       : {
           prices: await fetchNasdaqHistoricalPrices(row.symbol, fromDate, toDate, force),
           source: "Nasdaq historical daily close"
@@ -33,7 +35,7 @@ async function fetchAnnouncementReaction(row, market, force = false) {
   return buildAnnouncementReaction(
     eventDate,
     priceData.prices,
-    market === "cn" ? priceData.source : "Nasdaq historical daily close",
+    priceData.source,
     { baseMode: row?.filing?.disclosureTiming?.baseMode || "event-close" }
   );
 }
@@ -55,7 +57,7 @@ async function attachAnnouncementReactions(rows, market, force = false, progress
         status: "error",
         conclusion: "行情获取失败",
         note: error.message,
-        source: market === "cn" ? "东方财富日 K 收盘价" : "Nasdaq historical daily close"
+        source: market === "cn" ? "东方财富日 K 收盘价" : market === "hk" ? "东方财富港股日 K 收盘价" : "Nasdaq historical daily close"
       };
       row.announcementPreview = buildAnnouncementPreview(row, row.announcementReaction);
     } finally {

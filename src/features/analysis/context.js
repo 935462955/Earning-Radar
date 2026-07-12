@@ -5,6 +5,9 @@ const {
   valueObjectForAnalysis,
   metricSnapshotForAnalysis
 } = require("../financials/points");
+const { buildIndustryResearchPlan } = require("./industryAdapters");
+
+const FINANCIAL_ANALYSIS_CONTRACT_VERSION = 10;
 
 const LLM_ANALYSIS_METRIC_KEYS = [
   "revenue",
@@ -253,7 +256,9 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
       metrics
     };
   });
+  const industryResearchPlan = buildIndustryResearchPlan(financials, extras.profile || {});
   return {
+    analysisContractVersion: FINANCIAL_ANALYSIS_CONTRACT_VERSION,
     company: {
       market: financials.market,
       symbol: financials.symbol,
@@ -279,27 +284,28 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
     latestPeriod: financialPointLabel(points[points.length - 1]),
     accuracyNotes: financials.accuracyNotes || [],
     requiredRules: [
-      "只能基于本 JSON 中的 raw/display 数值、period 和 accuracyNotes 做分析。",
+      "财务报表数值只能使用本 JSON 中的 raw/display、period 和 accuracyNotes；市场、行业、产品、竞争和政策等外部事实在输入不足时必须联网补证。",
       "必须结合 evidencePackage.documents 中的 textSample、excerpts 和 riskExcerpts 分析财报/公告正文；riskExcerpts 是服务端从财报、招股书或投资者关系公告中抽取的潜在风险线索。",
       "隐藏风险必须重点核对：收入增长与经营现金流是否背离、应收账款和存货是否异常扩张、合同负债/预收是否支撑需求、毛利率是否承压、客户集中/关联交易/诉讼担保/减值/流动性风险是否出现。",
       "现金流分析必须同时核对经营现金流、资本开支、自由现金流和期末现金余额；自由现金流为 null 时必须说明资本开支或经营现金流缺失。",
-      "商业质量分析必须基于 company.profile、evidencePackage、externalContext.companyOverride、财务指标之间的交叉验证；没有证据时必须写无法判断。",
+      "商业质量分析优先基于 company.profile、evidencePackage、externalContext.companyOverride 和财务指标交叉验证；证据不足时必须先联网检索公司公告、IR、行业协会和权威数据源。",
+      "必须先依据 industryResearchPlan 识别公司的主营产品/服务和赚钱方式。industryResearchPlan 是研究框架而非公司事实；若分类不准确，需基于正文证据纠正并降低分类置信度。",
+      "必须结构化输出 businessProfile、keyCatalyst、marketCeilingAnalysis 和 supplyExpansion：分别回答主营产品与利润来源、未来2-3年最重要的新产品/新市场/新技术、核心产品对应的最窄赛道天花板、增长瓶颈从准备到有效供给的解除周期。",
+      "供需分析必须区分名义投产与可销售/可盈利的有效供给；制造业拆审批/建设/设备/认证/爬坡，金融拆资本/额度/投放/风险观察，医疗拆临床/审批/准入/商业化，服务业拆牌照/人才/网点/成熟期。",
+      "扩产或瓶颈解除周期必须优先引用公司公告、环评/审批、项目计划或行业原始证据；行业适配器中的周期描述只能用作待验证框架，不得冒充公司已确认时间。",
       "若结构化资料缺少市场份额、竞争对手、客户认证、专利、宏观或行业数据，必须先检查 externalContext.companyOverride、externalContext.webSupplement、externalContext.macroPolicy.documents 和 externalContext.industryView.documents；抓到网页/PDF正文时可作为外部证据，只有 webResults 搜索摘要时只能作为待验证线索。",
-      "当前经济、货币政策和行业景气天花板只能基于 externalContext.macroPolicy、externalContext.industryView 以及其 documents/webResults；未提供时不能编造。",
-      "如果 externalContext.macroPolicy、industryView 或 companyOverride 的 status 为 partial，但包含 documents/webResults，必须说明证据等级后再给出谨慎判断；完全没有联网或正文证据时才写无法判断。",
+      "当前经济、货币政策和行业景气天花板优先基于 externalContext.macroPolicy、externalContext.industryView 以及其 documents/webResults；Codex 模式若关键数据仍缺失，必须按 gapReview 查询词自行联网补证，并记录来源、日期和 URL；不能用无来源模型记忆补全。",
+      "如果 externalContext.macroPolicy、industryView 或 companyOverride 为 partial，必须说明证据等级并继续联网补证；多源检索后仍无公开披露时，写明已查方向与未披露边界。",
       "如果 evidencePackage.coverage 中某类资料为 missing、partial 或 failed，相关结论必须降级为证据不足，并在 dataQuality 或对应章节说明还缺什么。",
       "如果 context.gapSupplements 存在，说明服务端已经按 leaderValidation 每个验证点做过自动联网补证；leaderValidation.checks 的 missingEvidence 不得写成要求用户补充，而要写成：已自动补搜哪些方向、仍未找到何种可验证证据，或把已找到的正文证据移入 evidence。",
-      "必须结合 context.minesweeperPrecheck 与 /minesweeper 财报排雷框架做排除型风险分析：PASS/WARN/FAIL/SKIP 代表结构化预检，不可忽略；WARN/FAIL 必须整合进 risks、watchItems、dataQuality 或对应财务章节。",
-      "财报排雷结论用于识别隐藏风险，不用于证明公司值得买；若预检为 SKIP，必须说明仍需审计意见、附注、客户供应商、问询函、费用/减值/坏账等哪类证据，不得补全猜测。",
-      "缺失值为 null 时必须说明无法判断，不能补全或猜测。",
+      "隐藏风险分析只基于财报数据、公告正文、riskExcerpts 和外部补证材料，不调用或输出 minesweeper；财报排雷由页面独立按钮触发。",
+      "财务字段为 null 时必须先联网查公司财报/公告或监管原文；多源检索后仍无公开披露时标注‘公开来源未披露’，不能猜测数值。",
       "A股 flow 指标如标注 single-quarter，表示已经从累计值差分为单季值；stock 指标为期末余额。",
       "美股季度数据只包含 SEC companyfacts 明确季度 frame 的事实。"
     ],
+    industryResearchPlan,
     externalContext: compactExternalContextForAnalysis(extras.externalContext || {}),
     leaderValidation: compactLeaderValidationForAnalysis(financials.leaderValidation || extras.leaderValidation || {}),
-    minesweeperPrecheck: compactMinesweeperPrecheckForAnalysis(
-      financials.minesweeperPrecheck || extras.minesweeperPrecheck || {}
-    ),
     gapReview: extras.gapReview || null,
     gapSupplements: (Array.isArray(extras.gapSupplements) ? extras.gapSupplements : [])
       .slice(0, 3)
@@ -322,6 +328,139 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
 
 function financialAnalysisResponseSchema() {
   const stringArray = { type: "array", items: { type: "string" } };
+  const businessProduct = {
+    type: "object",
+    additionalProperties: false,
+    required: ["name", "role", "revenueContribution", "monetization", "customers", "evidence"],
+    properties: {
+      name: { type: "string" },
+      role: { type: "string" },
+      revenueContribution: { type: "string" },
+      monetization: { type: "string" },
+      customers: { type: "string" },
+      evidence: stringArray
+    }
+  };
+  const businessProfile = {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "primaryIndustry",
+      "subIndustry",
+      "adapterKey",
+      "classificationConfidence",
+      "businessModels",
+      "primaryProducts",
+      "profitFormula",
+      "profitDrivers",
+      "evidence",
+      "missingEvidence"
+    ],
+    properties: {
+      primaryIndustry: { type: "string" },
+      subIndustry: { type: "string" },
+      adapterKey: { type: "string" },
+      classificationConfidence: { type: "string" },
+      businessModels: stringArray,
+      primaryProducts: { type: "array", items: businessProduct },
+      profitFormula: { type: "string" },
+      profitDrivers: stringArray,
+      evidence: stringArray,
+      missingEvidence: stringArray
+    }
+  };
+  const keyCatalyst = {
+    type: "object",
+    additionalProperties: false,
+    required: ["name", "type", "stage", "whyMostImportant", "commercializationWindow", "revenuePath", "evidence", "missingEvidence", "risks"],
+    properties: {
+      name: { type: "string" },
+      type: { type: "string" },
+      stage: { type: "string" },
+      whyMostImportant: { type: "string" },
+      commercializationWindow: { type: "string" },
+      revenuePath: { type: "string" },
+      evidence: stringArray,
+      missingEvidence: stringArray,
+      risks: stringArray
+    }
+  };
+  const marketCeilingAnalysis = {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "coreProduct",
+      "marketDefinition",
+      "companyMonetization",
+      "tam",
+      "sam",
+      "currentPenetration",
+      "companyShare",
+      "ceilingFormula",
+      "baseCase",
+      "upsideCase",
+      "downsideCase",
+      "evidence",
+      "missingEvidence",
+      "risks"
+    ],
+    properties: {
+      coreProduct: { type: "string" },
+      marketDefinition: { type: "string" },
+      companyMonetization: { type: "string" },
+      tam: { type: "string" },
+      sam: { type: "string" },
+      currentPenetration: { type: "string" },
+      companyShare: { type: "string" },
+      ceilingFormula: { type: "string" },
+      baseCase: { type: "string" },
+      upsideCase: { type: "string" },
+      downsideCase: { type: "string" },
+      evidence: stringArray,
+      missingEvidence: stringArray,
+      risks: stringArray
+    }
+  };
+  const supplyExpansion = {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "bottleneckProduct",
+      "bottleneckType",
+      "currentSupplyDemand",
+      "expansionMode",
+      "preparationAndApproval",
+      "constructionOrDevelopment",
+      "qualificationAndRamp",
+      "companyConfirmedCycle",
+      "industryReferenceCycle",
+      "totalCycle",
+      "cycleConfidence",
+      "effectiveSupplyWindow",
+      "shortageWindow",
+      "evidence",
+      "missingEvidence",
+      "risks"
+    ],
+    properties: {
+      bottleneckProduct: { type: "string" },
+      bottleneckType: { type: "string" },
+      currentSupplyDemand: { type: "string" },
+      expansionMode: { type: "string" },
+      preparationAndApproval: { type: "string" },
+      constructionOrDevelopment: { type: "string" },
+      qualificationAndRamp: { type: "string" },
+      companyConfirmedCycle: { type: "string" },
+      industryReferenceCycle: { type: "string" },
+      totalCycle: { type: "string" },
+      cycleConfidence: { type: "string" },
+      effectiveSupplyWindow: { type: "string" },
+      shortageWindow: { type: "string" },
+      evidence: stringArray,
+      missingEvidence: stringArray,
+      risks: stringArray
+    }
+  };
   const leaderValidationCheck = {
     type: "object",
     additionalProperties: false,
@@ -340,11 +479,26 @@ function financialAnalysisResponseSchema() {
   const leaderValidation = {
     type: "object",
     additionalProperties: false,
-    required: ["score", "level", "summary", "checks", "redFlags", "missingEvidence"],
+    required: [
+      "score",
+      "level",
+      "summary",
+      "businessProfile",
+      "keyCatalyst",
+      "marketCeilingAnalysis",
+      "supplyExpansion",
+      "checks",
+      "redFlags",
+      "missingEvidence"
+    ],
     properties: {
       score: { type: "number" },
       level: { type: "string" },
       summary: { type: "string" },
+      businessProfile,
+      keyCatalyst,
+      marketCeilingAnalysis,
+      supplyExpansion,
       checks: {
         type: "array",
         items: leaderValidationCheck
@@ -365,45 +519,6 @@ function financialAnalysisResponseSchema() {
       nextQueries: stringArray
     }
   };
-  const minesweeperRule = {
-    type: "object",
-    additionalProperties: false,
-    required: ["id", "layer", "name", "verdict", "detail", "evidence", "missingEvidence"],
-    properties: {
-      id: { type: "string" },
-      layer: { type: "string" },
-      name: { type: "string" },
-      verdict: { type: "string" },
-      detail: { type: "string" },
-      evidence: stringArray,
-      missingEvidence: stringArray
-    }
-  };
-  const minesweeper = {
-    type: "object",
-    additionalProperties: false,
-    required: [
-      "riskLevel",
-      "riskScore",
-      "summary",
-      "keyFindings",
-      "positiveSignals",
-      "manualChecks",
-      "rules"
-    ],
-    properties: {
-      riskLevel: { type: "string" },
-      riskScore: { type: "number" },
-      summary: { type: "string" },
-      keyFindings: stringArray,
-      positiveSignals: stringArray,
-      manualChecks: stringArray,
-      rules: {
-        type: "array",
-        items: minesweeperRule
-      }
-    }
-  };
   return {
     type: "object",
     additionalProperties: false,
@@ -421,7 +536,6 @@ function financialAnalysisResponseSchema() {
       "industryCeiling",
       "growthCertainty",
       "leaderValidation",
-      "minesweeper",
       "gapReview",
       "risks",
       "watchItems",
@@ -442,7 +556,6 @@ function financialAnalysisResponseSchema() {
       industryCeiling: stringArray,
       growthCertainty: stringArray,
       leaderValidation,
-      minesweeper,
       gapReview,
       risks: stringArray,
       watchItems: stringArray,
@@ -454,6 +567,7 @@ function financialAnalysisResponseSchema() {
 
 module.exports = {
   LLM_ANALYSIS_METRIC_KEYS,
+  FINANCIAL_ANALYSIS_CONTRACT_VERSION,
   compactAnalysisText,
   compactWebResultForAnalysis,
   compactEvidencePackageForAnalysis,

@@ -5,7 +5,7 @@ function nowIso() {
 }
 
 export function normalizeWatchlistMarket(market) {
-  return market === "cn" ? "cn" : "us";
+  return market === "cn" || market === "hk" ? market : "us";
 }
 
 export function normalizeWatchlistSymbol(symbol) {

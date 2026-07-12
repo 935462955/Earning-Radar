@@ -192,7 +192,10 @@ function researchIsPdfUrl(url) {
 function researchSearchImpact(result = {}, query = "", index = 0, focusKeywords = []) {
   const url = result.url || "";
   const authority = researchAuthorityInfo(url);
-  const body = [result.title, result.snippet, url, query].filter(Boolean).join(" ");
+  // Only score what the search engine actually returned. Including `query` here
+  // makes every result appear to match recency, valuation and topic terms that
+  // were present in the query, even when the result is about something else.
+  const body = [result.title, result.snippet, url].filter(Boolean).join(" ");
   const reasons = [];
   let score = Math.max(22, 58 - index * 4);
   if (authority.score) {
@@ -242,7 +245,8 @@ function researchSearchImpact(result = {}, query = "", index = 0, focusKeywords 
   }
   return {
     impactScore: Math.max(0, Math.min(100, Math.round(score))),
-    impactReasons: reasons.length ? reasons : ["搜索排序靠前"]
+    impactReasons: reasons.length ? reasons : ["搜索排序靠前"],
+    matchedFocusKeywords: matchedKeywords
   };
 }
 

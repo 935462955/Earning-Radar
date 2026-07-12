@@ -30,7 +30,18 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: `http://127.0.0.1:${apiPort}`,
-        changeOrigin: true
+        changeOrigin: true,
+        timeout: 60 * 60 * 1000,
+        proxyTimeout: 60 * 60 * 1000,
+        configure(proxy) {
+          proxy.on("error", (error, _req, res) => {
+            if (!res || res.headersSent) return;
+            res.writeHead(502, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({
+              error: `开发代理连接中断：${error.message}。请确认 API 服务未重启后重试；页面会保留最后一次分析进度。`
+            }));
+          });
+        }
       }
     }
   },
@@ -43,6 +54,8 @@ export default defineConfig({
         calendar: page("calendar.html"),
         ashare: page("ashare.html"),
         ashareCalendar: page("ashare-calendar.html"),
+        hk: page("hk.html"),
+        hkCalendar: page("hk-calendar.html"),
         financials: page("financials.html"),
         watchlist: page("watchlist.html"),
         research: page("research.html"),

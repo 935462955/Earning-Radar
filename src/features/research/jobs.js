@@ -797,6 +797,9 @@ function finalResearchVerificationMessage(verification, supplementRounds, stopRe
   if (stopReason === "no_missing_queries") {
     return "停止补搜：验证仍未通过，但质检没有给出新的可执行补搜查询";
   }
+  if (stopReason === "no_new_sources") {
+    return "停止补搜：本轮未新增来源，不再继续查询";
+  }
   if (stopReason === "round_limit") {
     return `停止补搜：已达到 ${roundLimit} 轮补搜上限，仍有待验证事项`;
   }
@@ -972,18 +975,6 @@ function buildResearchVerificationContext(job, result, verificationAttempt = 0) 
 
 async function runResearchAnalysisWithMaterials(job, materials, plan) {
   const generatedAt = new Date().toISOString();
-  if (!materials.usableSources.length) {
-    return {
-      status: "error",
-      provider: ANALYSIS_PROVIDER,
-      generatedAt,
-      inputHash: materials.inputHash,
-      autoDiscover: materials.autoDiscover,
-      sources: materials.sources,
-      searches: materials.searches,
-      message: "没有可分析的正文或搜索摘要。请确认计划后补充公告、财报、IR、券商数据、行业数据、政策新闻或研报链接，或缩小研究主题。"
-    };
-  }
   const context = buildResearchAnalysisContext(
     {
       urls: materials.urls,
@@ -1209,6 +1200,13 @@ async function runApprovedResearchJob(job) {
         },
         `第 ${supplementAttempt} 轮补搜完成：新增 ${addedSources} 个来源，可用 ${materials.usableSources.length}/${materials.sources.length}`
       );
+      if (addedSources === 0) {
+        updateResearchJob(
+          job,
+          { status: "running", stage: "analysis", supplementRounds },
+          "服务端搜索未新增来源，转由大模型直接联网补证"
+        );
+      }
       result = await runResearchAnalysisWithMaterials(job, materials, job.plan);
       if (result.status !== "ok") {
         await finishResearchJob(
@@ -1248,7 +1246,11 @@ async function runApprovedResearchJob(job) {
       );
       stopReason = verification?.status === "pass" ? "pass" : "needs_more_research";
     }
-    if (verificationNeedsSupplement(verification) && supplementAttempt >= verificationRoundLimit) {
+    if (
+      stopReason !== "no_new_sources" &&
+      verificationNeedsSupplement(verification) &&
+      supplementAttempt >= verificationRoundLimit
+    ) {
       stopReason = "round_limit";
     }
     const enforcedVerification = enforceResearchVerificationGaps(job, result, verification, usedSupplementQueryKeys);
@@ -1262,7 +1264,7 @@ async function runApprovedResearchJob(job) {
       plan: job.plan,
       analysisInputHash: result.inputHash
     };
-    const cacheName = `llm-research-agent-v1-${ANALYSIS_PROVIDER}-${hashKey(JSON.stringify(stableAnalysisInputForHash(cacheInput)))}.json`;
+    const cacheName = `llm-research-agent-v2-${ANALYSIS_PROVIDER}-${hashKey(JSON.stringify(stableAnalysisInputForHash(cacheInput)))}.json`;
     const finalPayload = {
       ...result,
       plan: job.plan,

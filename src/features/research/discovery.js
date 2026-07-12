@@ -90,8 +90,9 @@ async function fetchResearchSearchSources(focus, force = false, options = {}) {
     for (const [index, result] of (search.results || []).entries()) {
       const key = normalizeResearchUrl(result.url) || result.url || result.title;
       if (!key || seen.has(key)) continue;
-      seen.add(key);
       const impact = researchSearchImpact(result, search.query, index, focusKeywords);
+      if (focusKeywords.length && !impact.matchedFocusKeywords.length) continue;
+      seen.add(key);
       sources.push({
         type: "search",
         sourceKind: options.autoDiscover ? "自动发现摘要" : "关键词搜索摘要",

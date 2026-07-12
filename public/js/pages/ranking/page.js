@@ -3,6 +3,7 @@ import { $, setStatus } from "../../core/dom.js";
 import { formatDateTime } from "../../core/format.js";
 import {
   isAshareMarket,
+  isHkMarket,
   rankingEndpoint,
   rankingStreamEndpoint
 } from "../../core/market.js";
@@ -168,6 +169,8 @@ async function loadRanking(force = false) {
     force
       ? isAshareMarket()
         ? "正在刷新东方财富 A股财报数据，首次可能需要几十秒..."
+        : isHkMarket()
+          ? "正在刷新港股主板行情、财务指标和港交所日历..."
         : "正在从 SEC 刷新，首次可能需要几十秒到一两分钟..."
       : "正在应用设置并读取缓存..."
   );
@@ -282,6 +285,7 @@ export function initRanking() {
   document.querySelectorAll("[data-sort-key]").forEach((button) => {
     button.addEventListener("click", () => setRankingSort(button.dataset.sortKey));
   });
+  if (isHkMarket()) setRankingSortState("score");
   updateSortIndicators();
   loadRanking(false);
 }

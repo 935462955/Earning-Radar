@@ -48,7 +48,7 @@ async function getResearchAnalysis(input = {}, force = false) {
   const autoDiscover = requestedAutoDiscover || (!urls.length && !text && !focus);
   const cacheInput = { urls, text, focus, autoDiscover, lookbackDays };
   const inputHash = hashKey(JSON.stringify(stableAnalysisInputForHash(cacheInput)));
-  const cacheName = `llm-research-analysis-v2-${ANALYSIS_PROVIDER}-${inputHash}.json`;
+  const cacheName = `llm-research-analysis-v3-${ANALYSIS_PROVIDER}-${inputHash}.json`;
   if (!force) {
     const cached = await readCache(cacheName, RESEARCH_ANALYSIS_TTL);
     if (cached) return { ...cached, cache: "hit" };
@@ -106,21 +106,6 @@ async function getResearchAnalysis(input = {}, force = false) {
   const sources = [...urlSources, ...discoveredUrlSources, ...manualSource, ...searchPayload.sources];
   const usableSources = sources.filter((source) => source.textSample && ["ok", "partial"].includes(source.status));
   const generatedAt = new Date().toISOString();
-  if (!usableSources.length) {
-    return {
-      status: "error",
-      provider: ANALYSIS_PROVIDER,
-      generatedAt,
-      inputHash,
-      autoDiscover,
-      sources,
-      searches: searchPayload.searches || [],
-      message: autoDiscover
-        ? "自动搜索没有找到可分析的正文或摘要。可以输入研究主题缩小范围，或补充公告、财报、IR、券商数据、行业数据、政策新闻或研报链接/正文。"
-        : "没有可分析的正文或搜索摘要。可以换公告、财报、IR、券商数据、行业数据、政策新闻或研报链接，或把正文粘贴到输入框。"
-    };
-  }
-
   const context = buildResearchAnalysisContext({ urls, text, focus, autoDiscover, lookbackDays, timeWindow }, sources, searchPayload.searches);
   const providerResult = await callConfiguredResearchAnalysisProvider(context);
   if (providerResult.disabled) {

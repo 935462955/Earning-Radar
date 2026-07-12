@@ -1,6 +1,10 @@
 import { escapeHtml } from "../../core/dom.js";
 import { pct } from "../../core/format.js";
 
+const FINANCIAL_DISPLAY_YEARS = 10;
+const QUARTERS_PER_YEAR = 4;
+const LATEST_MARKET_CAP_EXTRA_POINT = 1;
+
 export function financialPageParams() {
   const params = new URLSearchParams(window.location.search);
   return {
@@ -57,6 +61,12 @@ export function pointLabel(point) {
   return point.periodLabel || (point.quarter ? `${point.year}Q${point.quarter}` : String(point.year || point.date || ""));
 }
 
+function financialDisplayPointLimit(payload) {
+  return payload.quarterly?.length
+    ? FINANCIAL_DISPLAY_YEARS * QUARTERS_PER_YEAR
+    : FINANCIAL_DISPLAY_YEARS;
+}
+
 export function financialDisplayPoints(payload) {
   const points = (payload.quarterly?.length ? payload.quarterly : payload.annual || [])
     .filter((point) => point.year)
@@ -64,7 +74,7 @@ export function financialDisplayPoints(payload) {
       if (a.year !== b.year) return a.year - b.year;
       return (a.quarter || 0) - (b.quarter || 0);
     });
-  return points.slice(-20);
+  return points.slice(-financialDisplayPointLimit(payload));
 }
 
 function rawFinancialValue(value, currency) {
@@ -130,6 +140,9 @@ export function financialSeries(payload, points, key, options = {}) {
 
 export function baseFinancialChartOption(title, payload, points, yAxes, series) {
   const metricMap = financialMetricMap(payload);
+  const defaultVisiblePoints = (points.some((point) => point.quarter) ? FINANCIAL_DISPLAY_YEARS * QUARTERS_PER_YEAR : FINANCIAL_DISPLAY_YEARS) +
+    (points.some((point) => point.isLatestMarketCap) ? LATEST_MARKET_CAP_EXTRA_POINT : 0);
+  const zoomStart = Math.max(0, 100 - (defaultVisiblePoints / Math.max(points.length, 1)) * 100);
   return {
     color: series.map((item, index) => item.itemStyle?.color || chartColor(index)),
     title: { text: title, left: 0, top: 0, textStyle: { fontSize: 16, fontWeight: 800, color: "#101828" } },
@@ -142,8 +155,8 @@ export function baseFinancialChartOption(title, payload, points, yAxes, series) 
     legend: { top: 2, right: 0, type: "scroll" },
     grid: { left: 62, right: yAxes.length > 1 ? 72 : 28, top: 54, bottom: 64, containLabel: true },
     dataZoom: [
-      { type: "inside", start: Math.max(0, 100 - (12 / Math.max(points.length, 1)) * 100), end: 100 },
-      { type: "slider", height: 22, bottom: 12, start: Math.max(0, 100 - (12 / Math.max(points.length, 1)) * 100), end: 100 }
+      { type: "inside", start: zoomStart, end: 100 },
+      { type: "slider", height: 22, bottom: 12, start: zoomStart, end: 100 }
     ],
     xAxis: {
       type: "category",

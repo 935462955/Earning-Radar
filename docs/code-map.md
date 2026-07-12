@@ -87,6 +87,7 @@ Shared ticker lookup:
 - `src/features/financials/asharePoints.js`: A-share report-date parsing, Eastmoney percentage parsing, financial row merging, point normalization, and single-quarter derivation.
 - `src/features/financials/service.js`: CN/US financial data orchestration, cache read/write, A-share statement assembly, US SEC companyfacts assembly, market-cap attachment, and public `getFinancials` dispatch.
 - `src/features/financials/analysisService.js`: financial AI analysis orchestration, exact/latest cache handling, evidence/context assembly, provider invocation, and response packaging.
+- `src/features/financials/analysisProgress.js`: per-request financial AI progress tracking, step timing, in-memory status snapshots, and active-run counting for progress polling.
 - `src/features/financials/usFactBase.js`: US SEC companyfacts concept mapping, fiscal-period inference, and annual/quarterly fact selection.
 - `src/features/financials/usFactDerivations.js`: US derived liabilities, YTD-to-quarterly flow derivation, merge helpers, and fiscal Q4 derivation.
 - `src/features/financials/usFactSelection.js`: compatibility export facade for base US fact selection and derivation helpers.
@@ -100,8 +101,9 @@ Shared ticker lookup:
 - `src/features/analysis/ashareEvidence.js`: A-share announcement-list discovery, PDF evidence extraction, and announcement coverage packaging.
 - `src/features/analysis/externalContext.js`: local/default macro and industry context, company profile context, A-share structured supplement orchestration, and external-context packaging.
 - `src/features/analysis/externalAshare.js`: A-share 东方财富 F10, board market trend, business-segment, peer growth/valuation/quality, and structured industry-context helpers.
-- `src/features/analysis/externalWeb.js`: FRED macro indicators, public web macro/industry search supplements, and supplement-needed helpers.
-- `src/features/analysis/codexCli.js`: Codex CLI command discovery, setup hints, and stdin/stdout process execution.
+- `src/features/analysis/externalWeb.js`: FRED macro indicators, public web macro/industry search supplements, targeted gap-supplement search/fetch timing diagnostics, and supplement-needed helpers.
+- `src/features/analysis/industryAdapters.js`: 33-family industry classifier, business-model formulas, industry-specific research questions, ceiling methods, bottleneck definitions, and effective-supply cycle guidance.
+- `src/features/analysis/codexCli.js`: Codex CLI command discovery, setup hints, stdin/stdout process execution, and active child-process cleanup.
 - `src/features/analysis/modelParsing.js`: OpenAI response text extraction and robust JSON parsing for model outputs.
 - `src/features/analysis/providers.js`: shared OpenAI/Codex provider configuration plus financial/research analysis prompts and provider dispatch.
 - `src/features/research/service.js`: research analysis orchestration, cache lookup/write, manual/source/discovered-source assembly, provider invocation, and response packaging.
@@ -140,7 +142,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `/api/ashare-rankings`, `/api/ashare-rankings/stream`
 - `/api/calendar`, `/api/ashare-calendar`
 - `/api/company-profiles`, `/api/ashare-company-profiles`
-- `/api/financials`, `/api/financials/analyze`
+- `/api/financials`, `/api/financials/minesweeper`, `/api/financials/analyze`, `/api/financials/analyze/progress`, `/api/financials/analyze/active`
 - `/api/research/analyze`
 - `/api/translate`
 - `/api/status`
@@ -150,7 +152,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/app.js`: thin browser bootstrap that dispatches by `body[data-page]`.
 - `public/js/core/state.js`: shared browser state used across pages.
 - `public/js/core/dom.js`: DOM lookup, HTML escaping, and status-line helpers.
-- `public/js/core/api.js`: browser JSON fetch helper.
+- `public/js/core/api.js`: browser JSON fetch helper with empty/malformed-response handling.
 - `public/js/core/format.js`: shared date and percentage formatting helpers.
 - `public/js/core/market.js`: market detection and API/page URL helpers.
 - `public/js/core/render.js`: small shared HTML render helpers for AI sections and list blocks.
@@ -169,8 +171,8 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/pages/financials/helpers.js`: financial page params, metric formatting, point selection, and ECharts option helpers.
 - `public/js/pages/financials/summary.js`: financial summary cards, period table, and source/accuracy-method panel rendering.
 - `public/js/pages/financials/charts.js`: financial ECharts lifecycle, chart definitions, and chart rendering.
-- `public/js/pages/financials/aiPanel.js`: financial AI analysis panel rendering, evidence coverage rendering, and rerun binding.
-- `public/js/pages/financials/page.js`: financial page event binding, page state orchestration, and financials/AI API calls.
+- `public/js/pages/financials/aiPanel.js`: financial AI analysis panel rendering, live step/timing timeline, standalone Minesweeper panel rendering, evidence coverage rendering, and rerun binding.
+- `public/js/pages/financials/page.js`: financial page event binding, page state orchestration, financials/AI API calls, and analysis-progress polling/error preservation.
 - `public/js/pages/research/page.js`: research page event binding, source/result rendering, and research-analysis API calls.
 - `public/styles.css`: current shared and page-specific styles.
 - `public/*.html`: static page shells.
@@ -188,8 +190,8 @@ Target frontend split:
 ## Developer Tooling
 
 - `pnpm start`: run Node directly on port 4173.
-- `pnpm dev`: run Node with `--watch` plus Vite dev server.
-- `pnpm dev:server`: run only the watched API/static server.
+- `pnpm dev`: run Vite plus the custom backend watcher; backend restarts are deferred while financial AI analysis is running.
+- `pnpm dev:server`: run only the custom-watched API/static server.
 - `pnpm dev:web`: run only Vite and proxy `/api` to the Node server.
 - `pnpm build`: build the static frontend with Vite.
 

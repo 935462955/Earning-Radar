@@ -4,6 +4,8 @@ const { spawn } = require("node:child_process");
 
 const { ROOT } = require("../../config/runtime");
 
+const activeCodexProcesses = new Set();
+
 function isExecutableFile(filePath) {
   try {
     return fsSync.statSync(filePath).isFile() && fsSync.accessSync(filePath, fsSync.constants.X_OK) === undefined;
@@ -76,6 +78,7 @@ function spawnWithInput(command, args, input, options = {}) {
       env: { ...process.env, ...(options.env || {}) },
       stdio: ["pipe", "pipe", "pipe"]
     });
+    activeCodexProcesses.add(child);
     const stdout = [];
     const stderr = [];
     let settled = false;
@@ -84,6 +87,7 @@ function spawnWithInput(command, args, input, options = {}) {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
+      activeCodexProcesses.delete(child);
       if (error) reject(error);
       else resolve(result);
     };
@@ -113,6 +117,20 @@ function spawnWithInput(command, args, input, options = {}) {
   });
 }
 
+function terminateActiveCodexProcesses(signal = "SIGTERM") {
+  let count = 0;
+  for (const child of activeCodexProcesses) {
+    if (child.killed) continue;
+    count += 1;
+    child.kill(signal);
+  }
+  return count;
+}
+
+function activeCodexProcessCount() {
+  return [...activeCodexProcesses].filter((child) => !child.killed).length;
+}
+
 module.exports = {
   isExecutableFile,
   commandHasPath,
@@ -120,5 +138,7 @@ module.exports = {
   codexCommandCandidates,
   resolveCodexCommand,
   codexCommandSetupHint,
-  spawnWithInput
+  spawnWithInput,
+  terminateActiveCodexProcesses,
+  activeCodexProcessCount
 };

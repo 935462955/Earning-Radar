@@ -1,9 +1,14 @@
 const { URL } = require("node:url");
 
-const { getUsRankings, getAshareRankings, parseRankingOptions } = require("../features/ranking");
-const { getUsCalendar, getAshareCalendar } = require("../features/calendar");
-const { getUsCompanyProfiles, getAshareCompanyProfiles } = require("../features/companyProfiles");
-const { getFinancials, getFinancialAnalysis } = require("../features/financials");
+const { getUsRankings, getAshareRankings, getHkRankings, parseRankingOptions } = require("../features/ranking");
+const { getUsCalendar, getAshareCalendar, getHkCalendar } = require("../features/calendar");
+const { getUsCompanyProfiles, getAshareCompanyProfiles, getHkCompanyProfiles } = require("../features/companyProfiles");
+const { getFinancials, getFinancialAnalysis, getFinancialMinesweeperAnalysis } = require("../features/financials");
+const {
+  createStoredAnalysisProgress,
+  getStoredAnalysisProgress,
+  getActiveAnalysisProgressCount
+} = require("../features/financials/analysisProgress");
 const {
   getResearchAnalysis,
   createResearchJob,
@@ -56,6 +61,10 @@ async function route(req, res) {
       await streamRankingResponse(req, res, requestUrl, "cn");
       return;
     }
+    if (pathname === "/api/hk-rankings/stream") {
+      await streamRankingResponse(req, res, requestUrl, "hk");
+      return;
+    }
     if (pathname === "/api/rankings") {
       const options = parseRankingOptions(searchParams);
       sendJson(res, 200, await getUsRankings(forceRefresh(searchParams), options));
@@ -66,12 +75,21 @@ async function route(req, res) {
       sendJson(res, 200, await getAshareRankings(forceRefresh(searchParams), options));
       return;
     }
+    if (pathname === "/api/hk-rankings") {
+      const options = parseRankingOptions(searchParams);
+      sendJson(res, 200, await getHkRankings(forceRefresh(searchParams), options));
+      return;
+    }
     if (pathname === "/api/calendar") {
       sendJson(res, 200, await getUsCalendar(searchParams.get("month"), forceRefresh(searchParams)));
       return;
     }
     if (pathname === "/api/ashare-calendar") {
       sendJson(res, 200, await getAshareCalendar(searchParams.get("month"), forceRefresh(searchParams)));
+      return;
+    }
+    if (pathname === "/api/hk-calendar") {
+      sendJson(res, 200, await getHkCalendar(searchParams.get("month"), forceRefresh(searchParams)));
       return;
     }
     if (pathname === "/api/company-profiles") {
@@ -90,6 +108,14 @@ async function route(req, res) {
       );
       return;
     }
+    if (pathname === "/api/hk-company-profiles") {
+      sendJson(
+        res,
+        200,
+        await getHkCompanyProfiles(searchParams.get("symbols") || "", forceRefresh(searchParams))
+      );
+      return;
+    }
     if (pathname === "/api/translate") {
       sendJson(res, 200, await getChineseTranslation(searchParams.get("text") || "", forceRefresh(searchParams)));
       return;
@@ -102,17 +128,53 @@ async function route(req, res) {
       );
       return;
     }
-    if (pathname === "/api/financials/analyze") {
+    if (pathname === "/api/financials/minesweeper") {
       sendJson(
         res,
         200,
-        await getFinancialAnalysis(
+        await getFinancialMinesweeperAnalysis(
           marketFromParams(searchParams),
           searchParams.get("symbol") || "",
-          forceRefresh(searchParams),
-          { cacheOnly: searchParams.get("cacheOnly") === "1" }
+          forceRefresh(searchParams)
         )
       );
+      return;
+    }
+    if (pathname === "/api/financials/analyze/progress") {
+      const progress = getStoredAnalysisProgress(searchParams.get("requestId") || "");
+      sendJson(res, 200, progress || { status: "missing", requestId: searchParams.get("requestId") || "" });
+      return;
+    }
+    if (pathname === "/api/financials/analyze/active") {
+      sendJson(res, 200, { active: getActiveAnalysisProgressCount() });
+      return;
+    }
+    if (pathname === "/api/financials/analyze") {
+      const market = marketFromParams(searchParams);
+      const symbol = searchParams.get("symbol") || "";
+      const force = forceRefresh(searchParams);
+      const cacheOnly = searchParams.get("cacheOnly") === "1";
+      const progressRun = cacheOnly
+        ? null
+        : createStoredAnalysisProgress(searchParams.get("requestId") || "", { market, symbol, force });
+      try {
+        const result = await getFinancialAnalysis(market, symbol, force, {
+          cacheOnly,
+          progressTracker: progressRun?.tracker || null
+        });
+        const analysisProgress = progressRun?.complete({
+          cache: result.cache || "",
+          gapRounds: Array.isArray(result.gapRounds) ? result.gapRounds.length : 0,
+          provider: result.provider || ""
+        });
+        sendJson(res, 200, analysisProgress ? { ...result, analysisProgress } : result);
+      } catch (error) {
+        const analysisProgress = progressRun?.fail(error);
+        sendJson(res, 500, {
+          error: error?.message || String(error || "AI 分析失败"),
+          analysisProgress: analysisProgress || null
+        });
+      }
       return;
     }
     if (pathname === "/api/research/analyze") {

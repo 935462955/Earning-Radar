@@ -11,15 +11,15 @@ function financialAnalysisCacheSymbol(symbol) {
 }
 
 function financialAnalysisExactCacheName(provider, market, symbol, inputHash) {
-  return `llm-financial-analysis-v5-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
+  return `llm-financial-analysis-v7-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
 }
 
 function financialAnalysisLegacyExactCacheName(provider, market, symbol, inputHash) {
-  return `llm-financial-analysis-v4-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
+  return `llm-financial-analysis-v6-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
 }
 
 function financialAnalysisLatestCacheName(market, symbol) {
-  return `llm-financial-analysis-latest-v3-${market}-${financialAnalysisCacheSymbol(symbol)}.json`;
+  return `llm-financial-analysis-latest-v5-${market}-${financialAnalysisCacheSymbol(symbol)}.json`;
 }
 
 async function readLatestFinancialAnalysisCache(market, symbol) {
@@ -41,7 +41,7 @@ async function readAnyFinancialAnalysisCache(market, symbol) {
   try {
     const names = (await fs.readdir(CACHE_DIR)).filter(
       (name) =>
-        /^llm-financial-analysis-v5-/.test(name) &&
+        /^llm-financial-analysis-v7-/.test(name) &&
         name.includes(token) &&
         name.endsWith(".json")
     );
