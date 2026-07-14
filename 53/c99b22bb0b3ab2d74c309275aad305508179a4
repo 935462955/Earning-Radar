@@ -1,0 +1,51 @@
+public/financials.html
+  s_282c457b6cc64a::t_64ed7d0593123a 7,9
+public/js/pages/financials/charts.js
+  s_282c457b6cc64a::t_2ac85328109e1e 7,12,17-1034,1144-1147,1152
+public/js/pages/ranking/page.js
+  s_6f3a62b619790c::t_1106ffa8218d51 5,30-62,148
+public/js/pages/ranking/table.js
+  s_6f3a62b619790c::t_ac3ca76a37281b 53-55,67
+public/styles.css
+  s_6f3a62b619790c::t_7a5e3befa87eae 817-828,1469-1887,3989,3994-4016
+src/features/companyProfiles/service.js
+  s_6f3a62b619790c::t_d1bbcf29da17ad 180-183
+src/features/financials/ashareData.js
+  s_282c457b6cc64a::t_7dead5f2db4c3f 43,49,61,79-99,194,196-197
+src/features/financials/asharePoints.js
+  s_282c457b6cc64a::t_5a8cbe0fa41c4d 7,11-27,31-56,85-88,106,110-126,132-158,164-167,169-176,178-186
+src/features/financials/service.js
+  s_282c457b6cc64a::t_411d05f4dc07a7 10-11,31-32,45-46,62,68,72-73,78,127,149,155-160,177-179,203
+src/features/financials/usFactBase.js
+  s_282c457b6cc64a::t_ba821c62d1ad14 13-36,41-48,54-89,97,105-133,136,141-154,156-169,172-174,366-367
+src/features/financials/usFacts.js
+  s_282c457b6cc64a::t_39cffee07c561d 5,10-89,191,195,212,218,229-231
+test/financialStatementDetails.test.js
+  s_282c457b6cc64a::t_b398ebf864d33b 1-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "53c99b22bb0b3ab2d74c309275aad305508179a4",
+  "prompts": {},
+  "sessions": {
+    "s_282c457b6cc64a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f5f82-5402-74c0-84d2-45de801684e8",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_6f3a62b619790c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f6095-8cde-7640-9b7f-9ca692de6a53",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
