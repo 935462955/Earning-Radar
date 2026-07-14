@@ -1,0 +1,63 @@
+.gitignore
+  s_2c23835cd4c903::t_073f7f54e491cf 14
+README.md
+  s_2c23835cd4c903::t_c345ffef9d50d4 94,97-98
+public/app.js
+  s_2c23835cd4c903::t_82492dec83cce6 7,9-10
+public/js/core/watchlist.js
+  s_2c23835cd4c903::t_53e9df001d7957 2-3,58,62-97,120,136-146,149,152,154-162,181
+public/js/pages/financials/charts.js
+  s_59d4a03ae83d3f::t_4eb853180a5d01 8,22-27,34,44-45,74-75,83-85
+public/js/pages/financials/helpers.js
+  s_59d4a03ae83d3f::t_704c6b473a8169 96-100,105,147-177
+public/js/pages/financials/page.js
+  s_2c23835cd4c903::t_593e3c1e584b67 120,127-133
+public/js/pages/ranking/page.js
+  s_2c23835cd4c903::t_760e203774b542 67,78-84
+public/js/pages/watchlist/page.js
+  s_2c23835cd4c903::t_9fb81b33032245 162,166-173
+src/config/runtime.js
+  s_2c23835cd4c903::t_4cfe3b487220c2 6,15
+src/features/analysis/context.js
+  s_59d4a03ae83d3f::t_e7c8e24facb3a0 10,177-203,273-278,317-318,322
+src/features/financials/ashareForecasts.js
+  s_59d4a03ae83d3f::t_8ce736b4aabf9d 1-163
+src/features/financials/leaderValidation.js
+  s_59d4a03ae83d3f::t_971e88193c57b1 89-113,196,237-266,428,431,438
+src/features/financials/service.js
+  s_59d4a03ae83d3f::t_df726109681287 23-26,57,63,68-69,81,89,99-100,106-107
+src/features/watchlist/index.js
+  s_2c23835cd4c903::t_51910d1e5994f5 1-128
+src/http/routes.js
+  s_2c23835cd4c903::t_74439f74ba39ad 24-29,129-150
+test/financialForecasts.test.js
+  s_59d4a03ae83d3f::t_04c9670108837d 1-103
+test/watchlist.test.js
+  s_2c23835cd4c903::t_b81cae9916ab71 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "70f355007934aaadc07d659e9aa6a9d84e34b634",
+  "prompts": {},
+  "sessions": {
+    "s_2c23835cd4c903": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f5f16-8e8d-7283-b2c7-5babf62ce752",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    },
+    "s_59d4a03ae83d3f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f5f23-67d7-7390-973d-1b963ade7cf3",
+        "model": "unknown"
+      },
+      "human_author": "liujingwei.317 <liujingwei.317@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
