@@ -10,14 +10,82 @@ const US_FINANCIAL_CONCEPTS = {
   netIncome: ["NetIncomeLoss", "ProfitLoss"],
   grossProfit: ["GrossProfit"],
   operatingProfit: ["OperatingIncomeLoss"],
+  operatingCost: ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfServices"],
+  researchExpense: [
+    "ResearchAndDevelopmentExpense",
+    "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"
+  ],
+  salesExpense: ["SellingAndMarketingExpense", "SellingExpense"],
+  managementExpense: ["GeneralAndAdministrativeExpense"],
+  sellingGeneralAdministrativeExpense: ["SellingGeneralAndAdministrativeExpense"],
+  financeExpense: ["InterestExpenseNonOperating", "InterestExpense"],
+  interestIncome: ["InvestmentIncomeInterest", "InterestIncomeExpenseNonoperatingNet"],
+  investmentIncome: ["InvestmentIncomeNet", "IncomeLossFromEquityMethodInvestments"],
+  fairValueChangeIncome: ["GainLossOnInvestments", "InvestmentIncomeInterestAndDividend"],
+  assetImpairmentIncome: [
+    "GoodwillAndIntangibleAssetImpairment",
+    "ImpairmentOfIntangibleAssetsExcludingGoodwill",
+    "GoodwillImpairmentLoss"
+  ],
+  creditImpairmentIncome: ["ProvisionForDoubtfulAccounts", "ProvisionForLoanLeaseAndOtherLosses"],
+  nonOperatingIncome: ["OtherNonoperatingIncomeExpense", "NonoperatingIncomeExpense"],
+  totalProfit: [
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"
+  ],
+  incomeTaxExpense: ["IncomeTaxExpenseBenefit", "IncomeTaxExpenseBenefitContinuingOperations"],
   operatingCashFlow: [
     "NetCashProvidedByUsedInOperatingActivities",
     "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"
+  ],
+  investingCashFlow: [
+    "NetCashProvidedByUsedInInvestingActivities",
+    "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations"
+  ],
+  financingCashFlow: [
+    "NetCashProvidedByUsedInFinancingActivities",
+    "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations"
   ],
   capex: [
     "PaymentsToAcquirePropertyPlantAndEquipment",
     "PaymentsToAcquireProductiveAssets",
     "PaymentsToAcquirePropertyPlantAndEquipmentAndIntangibleAssets"
+  ],
+  investmentWithdrawals: [
+    "ProceedsFromSaleMaturityAndPrepaymentOfInvestments",
+    "ProceedsFromSaleMaturityAndCollectionsOfInvestments",
+    "ProceedsFromMaturitiesPrepaymentsAndCallsOfAvailableForSaleSecurities",
+    "ProceedsFromSaleAndMaturityOfAvailableForSaleSecurities"
+  ],
+  assetDisposalCashReceived: [
+    "ProceedsFromSaleOfPropertyPlantAndEquipment",
+    "ProceedsFromSaleOfBuildings",
+    "ProceedsFromSaleOfPropertyHeldForSale"
+  ],
+  investmentsPaid: ["PaymentsToAcquireInvestments", "PaymentsToAcquireShorttermInvestments"],
+  subsidiaryAcquisitionCashPaid: [
+    "PaymentsToAcquireBusinessesNetOfCashAcquired",
+    "PaymentsToAcquireBusinessesGross"
+  ],
+  capitalContributionsReceived: ["ProceedsFromStockOptionsExercised", "ProceedsFromIssuanceOfCommonStock"],
+  loansReceived: [
+    "ProceedsFromIssuanceOfDebt",
+    "ProceedsFromDebtNetOfIssuanceCosts",
+    "ProceedsFromIssuanceOfLongTermDebt",
+    "ProceedsFromIssuanceOfSeniorLongTermDebt",
+    "ProceedsFromShortTermDebt",
+    "ProceedsFromIssuanceOfCommercialPaper"
+  ],
+  bondsIssued: ["ProceedsFromIssuanceOfDebtSecurities"],
+  debtRepaid: ["RepaymentsOfDebt", "RepaymentsOfLongTermDebt", "RepaymentsOfShortTermDebt"],
+  dividendsInterestPaid: ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends", "DividendsCommonStockCash"],
+  exchangeRateEffect: [
+    "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+    "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations"
+  ],
+  netIncreaseInCash: [
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect",
+    "CashAndCashEquivalentsPeriodIncreaseDecrease"
   ],
   contractLiabilities: [
     "ContractWithCustomerLiabilityCurrent",
@@ -26,6 +94,7 @@ const US_FINANCIAL_CONCEPTS = {
     "DeferredRevenue"
   ],
   totalAssets: ["Assets"],
+  currentAssets: ["AssetsCurrent"],
   totalLiabilities: ["Liabilities"],
   currentLiabilities: ["LiabilitiesCurrent"],
   noncurrentLiabilities: ["LiabilitiesNoncurrent"],
@@ -33,17 +102,75 @@ const US_FINANCIAL_CONCEPTS = {
   totalEquity: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
   cash: ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
   accountsReceivable: ["AccountsReceivableNetCurrent", "AccountsReceivableNet"],
-  inventory: ["InventoryNet"]
+  notesReceivable: ["NotesReceivableNetCurrent"],
+  prepayments: ["PrepaidExpenseAndOtherAssetsCurrent"],
+  otherReceivables: ["OtherReceivablesNetCurrent"],
+  inventory: ["InventoryNet"],
+  otherCurrentAssets: ["OtherAssetsCurrent"],
+  fixedAssets: ["PropertyPlantAndEquipmentNet"],
+  constructionInProgress: ["ConstructionInProgressNetOfAllowanceForImpairment"],
+  rightOfUseAssets: ["OperatingLeaseRightOfUseAsset", "FinanceLeaseRightOfUseAsset"],
+  intangibleAssets: ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"],
+  goodwill: ["Goodwill"],
+  longTermEquityInvestment: ["EquityMethodInvestments"],
+  deferredTaxAssets: ["DeferredIncomeTaxAssetsNet", "DeferredTaxAssetsNet"],
+  otherNoncurrentAssets: ["OtherAssetsNoncurrent"],
+  shortTermLoans: ["ShortTermBorrowings", "ShortTermDebtCurrent"],
+  currentPortionNoncurrentLiabilities: ["DebtCurrent", "LongTermDebtCurrent", "NotesPayableCurrent"],
+  longTermDebt: ["LongTermDebt", "LongTermNotesPayable", "DebtInstrumentCarryingAmount"],
+  accountsPayable: ["AccountsPayableCurrent", "AccountsPayable"],
+  employeeCompensationPayable: ["EmployeeRelatedLiabilitiesCurrent"],
+  taxesPayable: ["TaxesPayableCurrent", "AccruedIncomeTaxesCurrent"],
+  otherPayables: ["OtherPayablesCurrent"],
+  otherCurrentLiabilities: ["OtherLiabilitiesCurrent"],
+  leaseLiabilities: [],
+  operatingLeaseLiabilities: ["OperatingLeaseLiability"],
+  operatingLeaseLiabilityCurrent: ["OperatingLeaseLiabilityCurrent"],
+  operatingLeaseLiabilityNoncurrent: ["OperatingLeaseLiabilityNoncurrent"],
+  financeLeaseLiabilities: ["FinanceLeaseLiability"],
+  financeLeaseLiabilityCurrent: ["FinanceLeaseLiabilityCurrent"],
+  financeLeaseLiabilityNoncurrent: ["FinanceLeaseLiabilityNoncurrent"],
+  deferredIncome: ["ContractWithCustomerLiabilityNoncurrent", "DeferredRevenueNoncurrent"]
 };
 
-const US_Q4_DERIVED_FLOW_KEYS = [
+const US_FLOW_KEYS = [
   "revenue",
   "netIncome",
   "grossProfit",
   "operatingProfit",
+  "operatingCost",
+  "researchExpense",
+  "salesExpense",
+  "managementExpense",
+  "sellingGeneralAdministrativeExpense",
+  "financeExpense",
+  "interestIncome",
+  "investmentIncome",
+  "fairValueChangeIncome",
+  "assetImpairmentIncome",
+  "creditImpairmentIncome",
+  "nonOperatingIncome",
+  "totalProfit",
+  "incomeTaxExpense",
   "operatingCashFlow",
-  "capex"
+  "investingCashFlow",
+  "financingCashFlow",
+  "capex",
+  "investmentWithdrawals",
+  "assetDisposalCashReceived",
+  "investmentsPaid",
+  "subsidiaryAcquisitionCashPaid",
+  "capitalContributionsReceived",
+  "loansReceived",
+  "bondsIssued",
+  "debtRepaid",
+  "dividendsInterestPaid",
+  "exchangeRateEffect",
+  "netIncreaseInCash"
 ];
+
+const US_INSTANT_KEYS = Object.keys(US_FINANCIAL_CONCEPTS).filter((key) => !US_FLOW_KEYS.includes(key));
+const US_Q4_DERIVED_FLOW_KEYS = US_FLOW_KEYS;
 
 function unitFactsForConcept(facts, concept, unit = "USD") {
   return facts?.facts?.["us-gaap"]?.[concept]?.units?.[unit] || [];
@@ -236,6 +363,8 @@ function pickUsQuarterlyFacts(facts, concepts, options = {}) {
 
 module.exports = {
   US_FINANCIAL_CONCEPTS,
+  US_FLOW_KEYS,
+  US_INSTANT_KEYS,
   US_Q4_DERIVED_FLOW_KEYS,
   unitFactsForConcept,
   unitFactsForAnyNamespace,

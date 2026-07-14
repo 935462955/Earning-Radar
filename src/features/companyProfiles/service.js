@@ -177,7 +177,10 @@ async function fetchAshareCompanyProfile(symbol, force = false) {
   const quote = quoteMap.get(code) || {};
   const mainBusiness = normalizedDescription(data.MAIN_BUSINESS || "", 700);
   const companyIntro = normalizedDescription(data.ORG_PROFIE || "", 2600);
-  const productSummary = productSummaryFromDescription(companyIntro);
+  const productSummary =
+    productSummaryFromDescription(companyIntro) ||
+    productSummaryFromDescription(mainBusiness) ||
+    normalizedDescription(mainBusiness, 520);
   return {
     symbol: code,
     name: data.SECURITY_NAME_ABBR || quote.name || code,

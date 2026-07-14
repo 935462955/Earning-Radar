@@ -2,6 +2,7 @@ import { fetchJson } from "../../core/api.js";
 import { $, setStatus } from "../../core/dom.js";
 import { formatDateTime } from "../../core/format.js";
 import {
+  companyProfilesEndpoint,
   isAshareMarket,
   isHkMarket,
   rankingEndpoint,
@@ -25,6 +26,39 @@ import {
   setRankingSortState,
   updateSortIndicators
 } from "./sort.js";
+
+const productHydrationRequests = new WeakSet();
+
+function productTextFromProfile(profile, market) {
+  if (!profile) return "";
+  const value =
+    profile.productSummary ||
+    (market === "cn" ? profile.mainBusiness : "") ||
+    profile.industry ||
+    "";
+  return String(value)
+    .replace(/^(?:主营业务|主要产品(?:包括|为)?|产品(?:主要)?包括)[：:\s]*/u, "")
+    .trim();
+}
+
+async function hydrateRankingProducts(payload) {
+  if (!payload?.rows?.length || productHydrationRequests.has(payload)) return;
+  productHydrationRequests.add(payload);
+  const symbols = [...new Set(payload.rows.map((row) => row.symbol).filter(Boolean))];
+  if (!symbols.length) return;
+
+  try {
+    const query = new URLSearchParams({ symbols: symbols.join(",") });
+    const result = await fetchJson(`${companyProfilesEndpoint()}?${query.toString()}`);
+    if (state.ranking !== payload) return;
+    payload.rows.forEach((row) => {
+      row.productSummary = productTextFromProfile(result.profiles?.[row.symbol], payload.market);
+    });
+    renderRanking(payload);
+  } catch {
+    // Product labels are supplementary; keep the ranking usable if profiles fail.
+  }
+}
 
 function clearFocusAutoSearch() {
   if (!state.focusAutoSearchTimer) return;
@@ -111,6 +145,7 @@ function renderRanking(payload, options = {}) {
   $("#summary-cache").textContent = rankingCacheLabel(payload.cache);
   renderDiagnostics(payload);
   renderRankingTable(payload, rowsToDisplay, options);
+  void hydrateRankingProducts(payload);
 }
 
 function rankingTimingText(payload) {

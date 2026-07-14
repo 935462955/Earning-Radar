@@ -7,6 +7,8 @@ const { loadTickerMap } = require("../universe");
 const {
   fetchAshareFinancialStatementRows,
   fetchAshareHsf10BalanceRows,
+  fetchAshareHsf10IncomeRows,
+  fetchAshareHsf10CashFlowRows,
   fetchAshareMarketCapByReportDates,
   attachMarketCapByReportDate,
   fetchAshareLatestMarketCap,
@@ -26,6 +28,8 @@ const {
 } = require("./ashareForecasts");
 const {
   US_FINANCIAL_CONCEPTS,
+  US_FLOW_KEYS,
+  US_INSTANT_KEYS,
   inferUsFiscalYearEnd,
   pickUsAnnualFacts,
   pickUsQuarterlyFacts,
@@ -38,7 +42,8 @@ const {
   attachUsMarketCap,
   usLatestMarketCap,
   normalizeUsFinancialPoint,
-  normalizeUsQuarterlyPoint
+  normalizeUsQuarterlyPoint,
+  hasUsQuarterlyAnchor
 } = require("./usFacts");
 const { fetchNasdaqHistoricalPrices } = require("../us/prices");
 
@@ -54,21 +59,23 @@ function withLeaderValidation(payload) {
 async function getAshareFinancials(symbol, force = false) {
   const code = String(symbol || "").replace(/\D/g, "").slice(0, 6);
   if (!code) throw new Error("缺少 A股代码");
-  const cacheName = `ashare-financials-v8-${code}.json`;
+  const cacheName = `ashare-financials-v12-${code}.json`;
   if (!force) {
     const cached = await readCache(cacheName, SEC_TTL);
     if (cached) return { ...withLeaderValidation(cached), cache: "hit" };
   }
 
-  const [incomeRows, cashRows, hsf10BalanceRows, balanceRows, shareholderTrend, performanceForecasts] = await Promise.all([
+  const [incomeRows, cashRows, hsf10BalanceRows, hsf10IncomeRows, hsf10CashRows, balanceRows, shareholderTrend, performanceForecasts] = await Promise.all([
     fetchAshareFinancialStatementRows("RPT_DMSK_FN_INCOME", code, force),
     fetchAshareFinancialStatementRows("RPT_DMSK_FN_CASHFLOW", code, force),
     fetchAshareHsf10BalanceRows(code, force),
+    fetchAshareHsf10IncomeRows(code, force),
+    fetchAshareHsf10CashFlowRows(code, force),
     fetchAshareFinancialStatementRows("RPT_DMSK_FN_BALANCE", code, force),
     fetchAshareShareholderTrend(code, force),
     fetchAsharePerformanceForecasts(code, force)
   ]);
-  const merged = mergeFinancialRows(incomeRows, cashRows, hsf10BalanceRows, balanceRows);
+  const merged = mergeFinancialRows(incomeRows, cashRows, hsf10BalanceRows, hsf10IncomeRows, hsf10CashRows, balanceRows);
   const normalizedPoints = merged.map(normalizeAshareFinancialPoint).filter((point) => point.year);
   const marketCapMap = await fetchAshareMarketCapByReportDates(
     code,
@@ -117,7 +124,7 @@ async function getUsFinancials(symbol, force = false, options = {}) {
   const normalized = normalizeTicker(symbol || "");
   if (!normalized) throw new Error("缺少美股代码");
   const includeMarketCap = options.includeMarketCap !== false;
-  const cacheName = `${includeMarketCap ? "us-financials-v12" : "us-financials-core-v9"}-${normalized}.json`;
+  const cacheName = `${includeMarketCap ? "us-financials-v16" : "us-financials-core-v13"}-${normalized}.json`;
   if (!force) {
     const cached = await readCache(cacheName, SEC_TTL);
     if (cached) return { ...withLeaderValidation(cached), cache: "hit" };
@@ -139,31 +146,18 @@ async function getUsFinancials(symbol, force = false, options = {}) {
       key,
       pickUsQuarterlyFacts(facts, concepts, {
         fiscalYearEnd,
-        instant: [
-          "contractLiabilities",
-          "totalAssets",
-          "totalLiabilities",
-          "currentLiabilities",
-          "noncurrentLiabilities",
-          "liabilitiesAndEquity",
-          "totalEquity",
-          "cash",
-          "accountsReceivable",
-          "inventory"
-        ].includes(key)
+        instant: US_INSTANT_KEYS.includes(key)
       })
     ])
   );
   const derivedLiabilityPoints =
     fillDerivedUsLiabilities(maps) + fillDerivedUsLiabilities(quarterlyMaps);
-  mergeDerivedQuarterlyFacts(
-    quarterlyMaps.operatingCashFlow,
-    deriveUsQuarterlyFlowFactsFromYtd(facts, US_FINANCIAL_CONCEPTS.operatingCashFlow, "USD", { fiscalYearEnd })
-  );
-  mergeDerivedQuarterlyFacts(
-    quarterlyMaps.capex,
-    deriveUsQuarterlyFlowFactsFromYtd(facts, US_FINANCIAL_CONCEPTS.capex, "USD", { fiscalYearEnd })
-  );
+  for (const key of US_FLOW_KEYS) {
+    mergeDerivedQuarterlyFacts(
+      quarterlyMaps[key],
+      deriveUsQuarterlyFlowFactsFromYtd(facts, US_FINANCIAL_CONCEPTS[key], "USD", { fiscalYearEnd })
+    );
+  }
   deriveUsQ4FlowFacts(maps, quarterlyMaps);
   const sharesFacts = includeMarketCap ? pickUsSharesOutstandingFacts(facts) : null;
   const years = [
@@ -180,7 +174,9 @@ async function getUsFinancials(symbol, force = false, options = {}) {
     if (ay !== by) return ay - by;
     return Number(a.slice(-1)) - Number(b.slice(-1));
   });
-  const quarterlyBase = quarterKeys.map((key) => normalizeUsQuarterlyPoint(key, quarterlyMaps));
+  const quarterlyBase = quarterKeys
+    .map((key) => normalizeUsQuarterlyPoint(key, quarterlyMaps))
+    .filter(hasUsQuarterlyAnchor);
   const priceRange = includeMarketCap ? financialMarketDateRange(quarterlyBase.length ? quarterlyBase : annualBase) : null;
   const today = toDateOnly(new Date());
   const prices = priceRange
@@ -204,6 +200,7 @@ async function getUsFinancials(symbol, force = false, options = {}) {
       `美股季度数据按公司财年口径展示；系统从 SEC 年报事实推断财年末为 ${fiscalYearEnd.key}，再按事实结束日归入对应财年季度。`,
       "若 Q4 流量指标没有单独季度事实，但同一 us-gaap 概念存在全年 FY 与 Q1-Q3，则按 FY - Q1 - Q2 - Q3 派生 Q4。",
       "经营现金流等现金流量表指标常以年初至报告期末累计口径披露；若缺少单季 frame，则按 Q1、H1-Q1、9M-H1、FY-9M 拆分为单季现金流。",
+      "利润表费用、投资与筹资现金流以及资产负债表明细优先使用 SEC us-gaap 标准概念；不存在可靠标准概念时保持缺失，不使用含义相近但口径不同的科目硬凑。",
       "自由现金流按 经营现金流 - abs(资本开支) 计算；资本开支优先使用 SEC PaymentsToAcquirePropertyPlantAndEquipment 等购建长期资产现金流事实；现金余额使用现金及现金等价物期末余额，不机械累加季度现金流。",
       ...(derivedLiabilityPoints
         ? ["若 SEC 没有直接披露 Liabilities，但披露了流动负债/非流动负债或资产/权益，系统会保守派生总负债和资产负债率。"]

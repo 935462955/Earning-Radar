@@ -50,6 +50,9 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
           ? `<div class="muted">公告 ${escapeHtml(disclosureTiming.time || "")} ${escapeHtml(disclosureTiming.label)}</div>`
           : "";
       const watchlistSaved = isInWatchlist(payload.market, row.symbol);
+      const productSummary = row.productSummary
+        ? `<div class="company-product" title="${escapeHtml(row.productSummary)}">${escapeHtml(row.productSummary)}</div>`
+        : "";
       return `<tr class="${row.highlight ? "is-hot" : ""}">
         <td class="rank-cell">${index + 1}</td>
         <td>
@@ -61,6 +64,7 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
             ${row.highlight ? '<span class="hot-badge">高景气</span>' : ""}
           </div>
           <div class="muted">${escapeHtml(row.name)}</div>
+          ${productSummary}
         </td>
         <td>
           <div class="score-bar" style="--score:${row.score}">

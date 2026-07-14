@@ -2,9 +2,90 @@ const { toDateOnly, parseDate, addDays } = require("../../core/date");
 const { fiscalPeriodLabel, freeCashFlowFrom } = require("./metrics");
 const selection = require("./usFactSelection");
 const {
+  US_FINANCIAL_CONCEPTS,
   US_Q4_DERIVED_FLOW_KEYS,
   unitFactsForAnyNamespace
 } = selection;
+
+const US_STATEMENT_COVERAGE_KEYS = {
+  income: [
+    "revenue", "operatingCost", "grossProfit", "researchExpense", "salesExpense",
+    "managementExpense", "sellingGeneralAdministrativeExpense", "financeExpense",
+    "interestIncome", "investmentIncome", "nonOperatingIncome", "assetImpairmentIncome", "totalProfit",
+    "incomeTaxExpense", "operatingProfit", "netIncome"
+  ],
+  balance: [
+    "cash", "accountsReceivable", "prepayments", "inventory", "fixedAssets",
+    "rightOfUseAssets", "intangibleAssets", "goodwill", "deferredTaxAssets",
+    "shortTermLoans", "currentPortionNoncurrentLiabilities", "longTermDebt",
+    "accountsPayable", "contractLiabilities", "leaseLiabilities"
+  ],
+  cashflow: [
+    "operatingCashFlow", "investingCashFlow", "financingCashFlow", "capex",
+    "investmentWithdrawals", "assetDisposalCashReceived", "investmentsPaid",
+    "subsidiaryAcquisitionCashPaid", "capitalContributionsReceived", "loansReceived",
+    "debtRepaid", "dividendsInterestPaid", "exchangeRateEffect", "netIncreaseInCash"
+  ]
+};
+
+function finiteStatementValue(value) {
+  if (value == null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function buildUsStatementValues(value) {
+  const output = Object.fromEntries(
+    Object.keys(US_FINANCIAL_CONCEPTS).map((key) => [key, finiteStatementValue(value(key))])
+  );
+  if (output.grossProfit == null && output.revenue != null && output.operatingCost != null) {
+    output.grossProfit = output.revenue - Math.abs(output.operatingCost);
+  }
+  if (output.operatingCost == null && output.revenue != null && output.grossProfit != null) {
+    output.operatingCost = output.revenue - output.grossProfit;
+  }
+  if (output.assetImpairmentIncome != null) output.assetImpairmentIncome = -Math.abs(output.assetImpairmentIncome);
+  if (output.creditImpairmentIncome != null) output.creditImpairmentIncome = -Math.abs(output.creditImpairmentIncome);
+  const sumAvailable = (...items) => {
+    const available = items.filter((item) => item != null);
+    return available.length ? available.reduce((sum, item) => sum + Number(item), 0) : null;
+  };
+  const operatingLeaseLiabilities = output.operatingLeaseLiabilities ?? sumAvailable(
+    output.operatingLeaseLiabilityCurrent,
+    output.operatingLeaseLiabilityNoncurrent
+  );
+  const financeLeaseLiabilities = output.financeLeaseLiabilities ?? sumAvailable(
+    output.financeLeaseLiabilityCurrent,
+    output.financeLeaseLiabilityNoncurrent
+  );
+  output.leaseLiabilities = sumAvailable(operatingLeaseLiabilities, financeLeaseLiabilities);
+  output.netProfit = output.netIncome;
+  output.freeCashFlow = freeCashFlowFrom(output.operatingCashFlow, output.capex);
+  output.endingCash = output.cash;
+  output.debtAssetRatio = output.totalAssets && output.totalLiabilities
+    ? output.totalLiabilities / output.totalAssets
+    : null;
+  output.currentRatio = output.currentAssets && output.currentLiabilities
+    ? output.currentAssets / output.currentLiabilities
+    : null;
+  output.statementCoverage = Object.fromEntries(
+    Object.entries(US_STATEMENT_COVERAGE_KEYS).map(([statement, keys]) => {
+      const availableKeys = keys.filter((key) => output[key] != null);
+      return [statement, {
+        available: availableKeys.length,
+        total: keys.length,
+        ratio: availableKeys.length / keys.length,
+        missing: keys.filter((key) => output[key] == null)
+      }];
+    })
+  );
+  return output;
+}
+
+function hasUsQuarterlyAnchor(point) {
+  return [point?.revenue, point?.netIncome, point?.operatingProfit, point?.operatingCashFlow]
+    .some((value) => value != null && Number.isFinite(Number(value)));
+}
 
 function pickUsSharesOutstandingFacts(facts) {
   const rows = [
@@ -107,28 +188,11 @@ function usLatestMarketCap(symbol, sharesFacts, prices) {
 
 function normalizeUsFinancialPoint(year, maps) {
   const value = (key) => maps[key]?.get(year)?.value ?? null;
-  const assets = value("totalAssets");
-  const liabilities = value("totalLiabilities");
-  const operatingCashFlow = value("operatingCashFlow");
-  const capex = value("capex");
+  const values = buildUsStatementValues(value);
   return {
     year,
     date: maps.revenue?.get(year)?.date || maps.netIncome?.get(year)?.date || `${year}-12-31`,
-    revenue: value("revenue"),
-    netIncome: value("netIncome"),
-    grossProfit: value("grossProfit"),
-    operatingProfit: value("operatingProfit"),
-    operatingCashFlow,
-    capex,
-    freeCashFlow: freeCashFlowFrom(operatingCashFlow, capex),
-    contractLiabilities: value("contractLiabilities"),
-    totalAssets: assets,
-    totalLiabilities: liabilities,
-    totalEquity: value("totalEquity"),
-    cash: value("cash"),
-    accountsReceivable: value("accountsReceivable"),
-    inventory: value("inventory"),
-    debtAssetRatio: assets && liabilities ? liabilities / assets : null
+    ...values
   };
 }
 
@@ -145,30 +209,13 @@ function normalizeUsQuarterlyPoint(periodKey, maps) {
   const source = revenuePoint || netIncomePoint || maps.totalAssets?.get(periodKey) || {};
   const year = source.year || Number(periodKey.slice(0, 4));
   const quarter = source.quarter || Number(periodKey.slice(-1));
-  const assets = value("totalAssets");
-  const liabilities = value("totalLiabilities");
-  const operatingCashFlow = value("operatingCashFlow");
-  const capex = value("capex");
+  const values = buildUsStatementValues(value);
   return {
     year,
     quarter,
     periodLabel: fiscalPeriodLabel(year, quarter),
     date: source.date || "",
-    revenue: value("revenue"),
-    netIncome: value("netIncome"),
-    grossProfit: value("grossProfit"),
-    operatingProfit: value("operatingProfit"),
-    operatingCashFlow,
-    capex,
-    freeCashFlow: freeCashFlowFrom(operatingCashFlow, capex),
-    contractLiabilities: value("contractLiabilities"),
-    totalAssets: assets,
-    totalLiabilities: liabilities,
-    totalEquity: value("totalEquity"),
-    cash: value("cash"),
-    accountsReceivable: value("accountsReceivable"),
-    inventory: value("inventory"),
-    debtAssetRatio: assets && liabilities ? liabilities / assets : null,
+    ...values,
     derivedMetrics,
     sourcePeriodType: Object.keys(derivedMetrics).length ? "derived-flow" : "reported-quarter-frame",
     derivation: Object.keys(derivedMetrics).length
@@ -179,6 +226,9 @@ function normalizeUsQuarterlyPoint(periodKey, maps) {
 
 module.exports = {
   ...selection,
+  US_STATEMENT_COVERAGE_KEYS,
+  buildUsStatementValues,
+  hasUsQuarterlyAnchor,
   pickUsSharesOutstandingFacts,
   lastPointOnOrBefore,
   financialMarketDateRange,

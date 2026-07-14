@@ -814,6 +814,18 @@ textarea {
   font-weight: 780;
 }
 
+.company-product {
+  max-width: 240px;
+  margin-top: 5px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #7b879b;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .reaction-cell {
   display: grid;
   gap: 4px;
@@ -1452,6 +1464,425 @@ body[data-market="cn"] .ticker-stack em {
 
 .chart-card.is-wide {
   grid-column: 1 / -1;
+}
+
+.statement-comparison {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  overflow: hidden;
+}
+
+.statement-comparison-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.statement-comparison-heading h2 {
+  margin: 3px 0 5px;
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+.statement-comparison-heading p,
+.statement-footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.statement-comparison-heading > strong {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: #eef5ff;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.statement-color-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.statement-color-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.statement-color-key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.statement-color-key .is-positive {
+  background: #18a9e6;
+}
+
+.statement-color-key .is-negative {
+  background: #ef4444;
+}
+
+.statement-data-coverage {
+  margin: 7px 0 0;
+  color: #667085;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.statement-periods {
+  position: relative;
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  padding: 5px 2px 9px;
+  scrollbar-width: thin;
+}
+
+.statement-periods::before {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  left: 12px;
+  height: 2px;
+  background: #dbe4f0;
+  content: "";
+}
+
+.statement-period-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1 0 66px;
+  min-width: 66px;
+  justify-items: center;
+  gap: 7px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 760;
+}
+
+.statement-period-node i {
+  width: 14px;
+  height: 14px;
+  border: 3px solid #ffffff;
+  border-radius: 999px;
+  background: #aebdd0;
+  box-shadow: 0 0 0 1px #aebdd0;
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.statement-period-node:hover i,
+.statement-period-node.is-active i {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px #9fc0f5;
+  transform: scale(1.08);
+}
+
+.statement-period-node.is-active span {
+  color: var(--accent);
+  font-weight: 850;
+}
+
+.statement-chart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.statement-chart-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e5eaf1;
+  border-radius: 8px;
+  background: #fbfcfe;
+}
+
+.statement-chart-card > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.statement-chart-card h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.statement-chart-card span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.income-kpi-grid,
+.balance-kpi-grid {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.income-kpi-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.balance-kpi-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.income-kpi-grid > div,
+.balance-kpi-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid #e3eaf3;
+  border-radius: 7px;
+  background: #ffffff;
+}
+
+.income-kpi-grid span,
+.income-kpi-grid small,
+.balance-kpi-grid span,
+.balance-kpi-grid small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 720;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.income-kpi-grid strong,
+.balance-kpi-grid strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cashflow-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cashflow-kpi-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid #e3eaf3;
+  border-radius: 7px;
+  background: #ffffff;
+}
+
+.income-kpi-grid > div.is-good,
+.balance-kpi-grid > div.is-good,
+.cashflow-kpi-grid > div.is-good {
+  border-color: #a7d7bd;
+  background: #f0fbf5;
+  box-shadow: inset 3px 0 0 #16a34a;
+}
+
+.income-kpi-grid > div.is-bad,
+.balance-kpi-grid > div.is-bad,
+.cashflow-kpi-grid > div.is-bad {
+  border-color: #fecaca;
+  background: #fff4f4;
+  box-shadow: inset 3px 0 0 #dc2626;
+}
+
+.income-kpi-grid > div.is-watch,
+.balance-kpi-grid > div.is-watch,
+.cashflow-kpi-grid > div.is-watch {
+  border-color: #f4d38a;
+  background: #fffaf0;
+  box-shadow: inset 3px 0 0 #d99000;
+}
+
+.income-kpi-grid > div.is-neutral,
+.balance-kpi-grid > div.is-neutral,
+.cashflow-kpi-grid > div.is-neutral {
+  border-color: #d9e1ec;
+  background: #f8fafc;
+  box-shadow: inset 3px 0 0 #94a3b8;
+}
+
+.statement-kpi-head,
+.cashflow-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.statement-kpi-head em,
+.cashflow-kpi-head em {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.is-good .statement-kpi-head em,
+.is-good .cashflow-kpi-head em {
+  background: #d9f5e5;
+  color: #08783f;
+}
+
+.is-bad .statement-kpi-head em,
+.is-bad .cashflow-kpi-head em {
+  background: #fee2e2;
+  color: #b42318;
+}
+
+.is-watch .statement-kpi-head em,
+.is-watch .cashflow-kpi-head em {
+  background: #ffedc2;
+  color: #925c00;
+}
+
+.is-neutral .statement-kpi-head em,
+.is-neutral .cashflow-kpi-head em {
+  background: #e8edf4;
+  color: #667085;
+}
+
+.cashflow-kpi-grid span,
+.cashflow-kpi-grid small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 720;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.cashflow-kpi-grid strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.income-kpi-grid p,
+.balance-kpi-grid p,
+.cashflow-kpi-grid p {
+  margin: 2px 0 0;
+  color: var(--slate);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.balance-section-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.balance-subchart-card {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #e5eaf1;
+  border-radius: 7px;
+  background: #ffffff;
+}
+
+.balance-subchart-card h4 {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.balance-subchart {
+  width: 100%;
+  height: 320px;
+}
+
+.balance-coverage-note {
+  margin: 10px 2px 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.cashflow-section-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.cashflow-subchart-card {
+  min-width: 0;
+  overflow-x: auto;
+  padding: 10px;
+  border: 1px solid #e5eaf1;
+  border-radius: 7px;
+  background: #ffffff;
+}
+
+.cashflow-subchart-card.is-wide {
+  grid-column: 1 / -1;
+}
+
+.cashflow-subchart-card h4 {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.cashflow-subchart {
+  width: 100%;
+  min-width: 500px;
+  height: 280px;
+}
+
+.cashflow-subchart.is-summary {
+  min-width: 760px;
+  height: 300px;
+}
+
+.cashflow-subchart.is-trend {
+  min-width: 680px;
+  height: 300px;
+}
+
+.statement-chart-viewport {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.statement-chart {
+  width: 100%;
+  height: 430px;
 }
 
 .chart-heading {
@@ -3555,8 +3986,32 @@ body[data-market="cn"] .ticker-stack em {
   .financial-company-meta,
   .financial-profile-content,
   .financial-charts,
+  .statement-chart-grid,
   .calendar-layout {
     grid-template-columns: 1fr;
+  }
+
+  .statement-comparison-heading {
+    flex-direction: column;
+  }
+
+  .statement-chart {
+    height: 390px;
+  }
+
+  .income-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .balance-kpi-grid,
+  .cashflow-kpi-grid,
+  .balance-section-grid,
+  .cashflow-section-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cashflow-subchart-card.is-wide {
+    grid-column: auto;
   }
 
   .financial-company-heading {

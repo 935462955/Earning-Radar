@@ -40,13 +40,13 @@ function chunkItems(items, size) {
   return output;
 }
 
-async function fetchAshareHsf10BalanceRows(code, force = false) {
+async function fetchAshareHsf10StatementRows(code, endpoints, force = false) {
   const secucode = ashareSecucodeFromCode(code);
   const stockCode = eastmoneyHsf10StockCode(secucode);
   if (!stockCode) return [];
   for (const companyType of ["4", "3", "2", "1"]) {
     try {
-      const dateUrl = eastmoneyNewFinanceAnalysisUrl("zcfzbDateAjaxNew", {
+      const dateUrl = eastmoneyNewFinanceAnalysisUrl(endpoints.date, {
         companyType,
         reportDateType: "0",
         code: stockCode
@@ -58,7 +58,7 @@ async function fetchAshareHsf10BalanceRows(code, force = false) {
       if (!dates.length) continue;
       const chunks = chunkItems(dates, 5);
       const payloads = await mapLimit(chunks, 4, (dateChunk) => {
-        const url = eastmoneyNewFinanceAnalysisUrl("zcfzbAjaxNew", {
+        const url = eastmoneyNewFinanceAnalysisUrl(endpoints.data, {
           companyType,
           reportDateType: "0",
           reportType: "1",
@@ -74,6 +74,27 @@ async function fetchAshareHsf10BalanceRows(code, force = false) {
     }
   }
   return [];
+}
+
+function fetchAshareHsf10BalanceRows(code, force = false) {
+  return fetchAshareHsf10StatementRows(code, {
+    date: "zcfzbDateAjaxNew",
+    data: "zcfzbAjaxNew"
+  }, force);
+}
+
+function fetchAshareHsf10IncomeRows(code, force = false) {
+  return fetchAshareHsf10StatementRows(code, {
+    date: "lrbDateAjaxNew",
+    data: "lrbAjaxNew"
+  }, force);
+}
+
+function fetchAshareHsf10CashFlowRows(code, force = false) {
+  return fetchAshareHsf10StatementRows(code, {
+    date: "xjllbDateAjaxNew",
+    data: "xjllbAjaxNew"
+  }, force);
 }
 
 async function fetchAshareMarketCapByReportDates(code, reportDates = [], force = false) {
@@ -170,7 +191,10 @@ module.exports = {
   eastmoneyHsf10StockCode,
   eastmoneyNewFinanceAnalysisUrl,
   chunkItems,
+  fetchAshareHsf10StatementRows,
   fetchAshareHsf10BalanceRows,
+  fetchAshareHsf10IncomeRows,
+  fetchAshareHsf10CashFlowRows,
   fetchAshareMarketCapByReportDates,
   attachMarketCapByReportDate,
   fetchAshareLatestMarketCap,
