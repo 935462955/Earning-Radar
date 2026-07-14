@@ -117,14 +117,20 @@ function updateFinancialMinesweeperButton(payload = state.financialPayload) {
   if (!button.classList.contains("loading")) button.textContent = "财报排雷";
 }
 
-function handleFinancialWatchlistAdd() {
+async function handleFinancialWatchlistAdd() {
   const payload = state.financialPayload;
   if (!payload?.symbol) {
     setStatus("#financial-status", "添加自选失败：缺少当前公司数据。", "error");
     return;
   }
   const item = createWatchlistItemFromFinancialPayload(payload, financialWatchlistSnapshot(payload));
-  const saved = addWatchlistItem(item);
+  let saved;
+  try {
+    saved = await addWatchlistItem(item);
+  } catch (error) {
+    setStatus("#financial-status", `添加自选失败：${error.message}`, "error");
+    return;
+  }
   if (!saved) {
     setStatus("#financial-status", "添加自选失败：公司代码为空。", "error");
     return;

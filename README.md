@@ -91,7 +91,10 @@ AI_ANALYSIS_PROVIDER="openai" OPENAI_API_KEY="你的 key" OPENAI_MODEL="gpt-4.1-
 - 财报日历：http://localhost:4173/calendar.html
 - A股排名：http://localhost:4173/ashare.html
 - A股日历：http://localhost:4173/ashare-calendar.html
+- 我的自选：http://localhost:4173/watchlist.html
 - 财务分析页会从排名/日历里的“财务分析”按钮进入，例如：http://localhost:4173/financials.html?market=cn&symbol=002384
+
+“我的自选”以项目目录下的 `.data/watchlist.json` 作为持久化主存储，浏览器 `localStorage` 仅作为兼容备份。首次加载新版页面时，如果服务端文件为空，会自动迁移当前浏览器中已有的自选。该文件不会提交到 Git。
 
 如果不设置 `SEC_USER_AGENT`，程序会使用默认值，但正式长期使用时建议换成自己的邮箱，方便符合 SEC EDGAR 的访问规范。
 

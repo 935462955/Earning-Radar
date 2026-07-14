@@ -7,7 +7,7 @@ const {
 } = require("../financials/points");
 const { buildIndustryResearchPlan } = require("./industryAdapters");
 
-const FINANCIAL_ANALYSIS_CONTRACT_VERSION = 10;
+const FINANCIAL_ANALYSIS_CONTRACT_VERSION = 11;
 
 const LLM_ANALYSIS_METRIC_KEYS = [
   "revenue",
@@ -174,6 +174,33 @@ function compactLeaderValidationForAnalysis(validation = {}) {
   };
 }
 
+function compactPerformanceForecastsForAnalysis(forecasts = []) {
+  return forecasts.slice(-4).map((forecast) => ({
+    period: compactAnalysisText(forecast.periodLabel, 80),
+    reportDate: forecast.reportDate || "",
+    noticeDate: forecast.noticeDate || "",
+    type: compactAnalysisText(forecast.type, 80),
+    reason: compactAnalysisText(forecast.reason, 520),
+    source: compactAnalysisText(forecast.source, 160),
+    metrics: Object.fromEntries(
+      Object.entries(forecast.metrics || {}).map(([key, metric]) => [
+        key,
+        {
+          label: compactAnalysisText(metric.label, 100),
+          lower: metric.lower ?? null,
+          upper: metric.upper ?? null,
+          midpoint: metric.midpoint ?? null,
+          growthLowerPct: metric.growthLower ?? null,
+          growthUpperPct: metric.growthUpper ?? null,
+          growthMidpointPct: metric.growthMidpoint ?? null,
+          priorYearSamePeriod: metric.priorYearSamePeriod ?? null,
+          content: compactAnalysisText(metric.content, 300)
+        }
+      ])
+    )
+  }));
+}
+
 function compactMinesweeperPrecheckForAnalysis(precheck = {}) {
   if (!precheck || typeof precheck !== "object") return null;
   return {
@@ -243,6 +270,12 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
   const annual = sortFinancialPoints(annualPoints);
   const metricMap = Object.fromEntries(metricList.map((metric) => [metric.key, metric]));
   const selectedPoints = points.slice(-16);
+  const performanceForecasts = compactPerformanceForecastsForAnalysis(
+    Array.isArray(financials.performanceForecasts) ? financials.performanceForecasts : []
+  );
+  const latestForecast = performanceForecasts
+    .filter((forecast) => forecast.reportDate > String(points[points.length - 1]?.date || ""))
+    .at(-1);
   const periodRows = selectedPoints.map((point) => {
     const metrics = {};
     for (const key of LLM_ANALYSIS_METRIC_KEYS) {
@@ -281,10 +314,12 @@ function buildFinancialAnalysisContext(financials, extras = {}) {
     source: financials.source,
     sourceUpdatedAt: financials.generatedAt,
     periodType: quarterlyPoints.length ? "quarterly" : "annual",
-    latestPeriod: financialPointLabel(points[points.length - 1]),
+    latestPeriod: latestForecast?.period || financialPointLabel(points[points.length - 1]),
+    performanceForecasts,
     accuracyNotes: financials.accuracyNotes || [],
     requiredRules: [
       "财务报表数值只能使用本 JSON 中的 raw/display、period 和 accuracyNotes；市场、行业、产品、竞争和政策等外部事实在输入不足时必须联网补证。",
+      "performanceForecasts 是尚未被正式财报替代的结构化业绩预告，必须与已披露实际财务严格区分；七项验证的业绩项应优先引用最新归母、扣非、营收预告区间和同比区间，不得把预告中点写成已实现业绩。",
       "必须结合 evidencePackage.documents 中的 textSample、excerpts 和 riskExcerpts 分析财报/公告正文；riskExcerpts 是服务端从财报、招股书或投资者关系公告中抽取的潜在风险线索。",
       "隐藏风险必须重点核对：收入增长与经营现金流是否背离、应收账款和存货是否异常扩张、合同负债/预收是否支撑需求、毛利率是否承压、客户集中/关联交易/诉讼担保/减值/流动性风险是否出现。",
       "现金流分析必须同时核对经营现金流、资本开支、自由现金流和期末现金余额；自由现金流为 null 时必须说明资本开支或经营现金流缺失。",

@@ -21,6 +21,10 @@ const { FINANCIAL_METRICS } = require("./metrics");
 const { buildFinancialLeaderValidation } = require("./leaderValidation");
 const { buildFinancialMinesweeperPrecheck } = require("./minesweeper");
 const {
+  fetchAsharePerformanceForecasts,
+  buildAshareForecastChartPoints
+} = require("./ashareForecasts");
+const {
   US_FINANCIAL_CONCEPTS,
   inferUsFiscalYearEnd,
   pickUsAnnualFacts,
@@ -50,18 +54,19 @@ function withLeaderValidation(payload) {
 async function getAshareFinancials(symbol, force = false) {
   const code = String(symbol || "").replace(/\D/g, "").slice(0, 6);
   if (!code) throw new Error("缺少 A股代码");
-  const cacheName = `ashare-financials-v7-${code}.json`;
+  const cacheName = `ashare-financials-v8-${code}.json`;
   if (!force) {
     const cached = await readCache(cacheName, SEC_TTL);
     if (cached) return { ...withLeaderValidation(cached), cache: "hit" };
   }
 
-  const [incomeRows, cashRows, hsf10BalanceRows, balanceRows, shareholderTrend] = await Promise.all([
+  const [incomeRows, cashRows, hsf10BalanceRows, balanceRows, shareholderTrend, performanceForecasts] = await Promise.all([
     fetchAshareFinancialStatementRows("RPT_DMSK_FN_INCOME", code, force),
     fetchAshareFinancialStatementRows("RPT_DMSK_FN_CASHFLOW", code, force),
     fetchAshareHsf10BalanceRows(code, force),
     fetchAshareFinancialStatementRows("RPT_DMSK_FN_BALANCE", code, force),
-    fetchAshareShareholderTrend(code, force)
+    fetchAshareShareholderTrend(code, force),
+    fetchAsharePerformanceForecasts(code, force)
   ]);
   const merged = mergeFinancialRows(incomeRows, cashRows, hsf10BalanceRows, balanceRows);
   const normalizedPoints = merged.map(normalizeAshareFinancialPoint).filter((point) => point.year);
@@ -73,6 +78,7 @@ async function getAshareFinancials(symbol, force = false) {
   const latestMarketCap = await fetchAshareLatestMarketCap(code, force);
   const points = attachMarketCapByReportDate(normalizedPoints, marketCapMap);
   const quarterly = deriveAshareSingleQuarterPoints(points);
+  const forecastPoints = buildAshareForecastChartPoints(performanceForecasts, quarterly);
   const annual = points.filter((point) => String(point.date).endsWith("-12-31"));
   const sourceRow = incomeRows[0] || cashRows[0] || balanceRows[0] || {};
   const payload = {
@@ -80,7 +86,7 @@ async function getAshareFinancials(symbol, force = false) {
     symbol: code,
     name: sourceRow.SECURITY_NAME_ABBR || code,
     generatedAt: new Date().toISOString(),
-    source: "东方财富三大财务报表 RPT_DMSK_FN_INCOME/CASHFLOW/BALANCE + HSF10 明细资产负债表",
+    source: "东方财富三大财务报表 + HSF10 明细资产负债表 + RPT_PUBLIC_OP_NEWPREDICT 业绩预告",
     currency: "CNY",
     unitDivisor: 100000000,
     unitLabel: "亿元",
@@ -90,12 +96,15 @@ async function getAshareFinancials(symbol, force = false) {
       "自由现金流按 经营现金流 - abs(购建固定资产、无形资产和其他长期资产支付的现金) 计算；现金余额使用资产负债表货币资金，表示公司期末留存现金水位，不机械累加季度现金流。",
       "资产负债表项目是报告期末时点余额，直接使用披露值；合同负债优先使用东方财富 HSF10 明细资产负债表 CONTRACT_LIAB 字段，缺失时退回预收款项 ADVANCE_RECEIVABLES；资产负债率直接使用东方财富结构化字段。",
       "市值使用东方财富 RPT_VALUEANALYSIS_DET 中报告期日或之前最近交易日的总市值，与财报报告期对齐展示；图表最右侧追加最新交易日市值。",
-      "股东人数来自东方财富 RPT_HOLDERNUM_DET 的 HOLDER_NUM，按 END_DATE 展示披露点趋势；同一日期多条记录取公告日更新的一条。"
+      "股东人数来自东方财富 RPT_HOLDERNUM_DET 的 HOLDER_NUM，按 END_DATE 展示披露点趋势；同一日期多条记录取公告日更新的一条。",
+      "业绩预告通常是年初至报告期末累计区间；图表预告点按累计区间减去本年此前已披露单季实际值，换算为单季区间。归母、扣非和营收严格按预告字段分别使用。"
     ],
     annual: annual.length ? annual : points,
     quarterly,
     latestMarketCap,
     shareholderTrend,
+    performanceForecasts: performanceForecasts.slice(-8),
+    forecastPoints,
     recent: quarterly.slice(-16).reverse()
   };
   payload.leaderValidation = buildFinancialLeaderValidation(payload);

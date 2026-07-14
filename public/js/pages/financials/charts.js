@@ -5,6 +5,7 @@ import {
   chartContainer,
   countAxisFormatter,
   financialSeries,
+  financialForecastSeries,
   marketCapChartPoints,
   moneyAxisFormatter,
   percentAxisFormatter,
@@ -18,14 +19,19 @@ export function disposeFinancialCharts() {
 
 export function renderFinancialCharts(payload, points) {
   disposeFinancialCharts();
-  const marketPoints = marketCapChartPoints(payload, points);
+  const forecastPoints = (payload.forecastPoints || [])
+    .filter((point) => point?.year)
+    .sort((a, b) => a.year - b.year || (a.quarter || 0) - (b.quarter || 0));
+  const incomePoints = [...points, ...forecastPoints]
+    .sort((a, b) => a.year - b.year || (a.quarter || 0) - (b.quarter || 0));
+  const marketPoints = marketCapChartPoints(payload, incomePoints);
   const shareholderPoints = shareholderDisplayPoints(payload);
   const quarterCaption = payload.market === "us" ? "公司财年季度" : "季度";
   const quarterEndCaption = payload.market === "us" ? "公司财年季度末" : "季度末";
   const chartDefs = [
     {
       id: "financial-chart-market-cap",
-      title: `市值与营收/净利润（${quarterCaption} + 最新市值）`,
+      title: `市值与营收/净利润（${quarterCaption} + 业绩预告 + 最新市值）`,
       wide: true,
       points: marketPoints,
       yAxes: [
@@ -35,6 +41,8 @@ export function renderFinancialCharts(payload, points) {
       series: [
         financialSeries(payload, marketPoints, "revenue", { type: "bar", color: "#2563eb" }),
         financialSeries(payload, marketPoints, "netIncome", { type: "bar", color: "#10b981" }),
+        financialForecastSeries(payload, marketPoints, "forecastRevenue", { name: "预告营收", metricKey: "revenue", type: "bar", color: "#60a5fa" }),
+        financialForecastSeries(payload, marketPoints, "forecastNetIncome", { name: "预告归母净利润", metricKey: "netIncome", type: "bar", color: "#34d399" }),
         financialSeries(payload, marketPoints, "marketCap", { type: "line", yAxisIndex: 1, color: "#111827" })
       ]
     },
@@ -63,7 +71,8 @@ export function renderFinancialCharts(payload, points) {
       : []),
     {
       id: "financial-chart-income",
-      title: `营收与利润（${quarterCaption}）`,
+      title: `营收与利润（${quarterCaption}，含业绩预告）`,
+      points: incomePoints,
       yAxes: [
         { type: "value", name: payload.unitLabel, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { lineStyle: { color: "#edf1f7" } } },
         { type: "value", name: `利润/${payload.unitLabel}`, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { show: false } }
@@ -71,7 +80,9 @@ export function renderFinancialCharts(payload, points) {
       series: [
         financialSeries(payload, points, "revenue", { type: "bar", color: "#2563eb" }),
         financialSeries(payload, points, "netIncome", { type: "line", yAxisIndex: 1, color: "#0f9f6e" }),
-        financialSeries(payload, points, "operatingProfit", { type: "line", yAxisIndex: 1, color: "#c98500" })
+        financialSeries(payload, points, "operatingProfit", { type: "line", yAxisIndex: 1, color: "#c98500" }),
+        financialForecastSeries(payload, incomePoints, "forecastRevenue", { name: "预告营收", metricKey: "revenue", type: "bar", color: "#60a5fa" }),
+        financialForecastSeries(payload, incomePoints, "forecastNetIncome", { name: "预告归母净利润", metricKey: "netIncome", type: "line", yAxisIndex: 1, color: "#34d399" })
       ]
     },
     {

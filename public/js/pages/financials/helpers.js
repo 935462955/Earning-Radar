@@ -93,10 +93,16 @@ function financialTooltipFormatter(payload, metricMap) {
         const value = Array.isArray(item.value) ? item.value[1] : item.value;
         if (value == null || Number.isNaN(Number(value))) return "";
         const rawPrefix = ["count", "percent", "ratio"].includes(metric.unit) ? "" : payload.currency;
+        const forecastLower = financialValue(item.data, "forecastLower");
+        const forecastUpper = financialValue(item.data, "forecastUpper");
+        const forecastRange = forecastLower != null || forecastUpper != null
+          ? `<small>预告区间 ${escapeHtml(formatFinancialValue(forecastLower ?? forecastUpper, payload, metric.unit))} 至 ${escapeHtml(formatFinancialValue(forecastUpper ?? forecastLower, payload, metric.unit))}</small>`
+          : "";
         return `<div class="tooltip-row">
           <span>${item.marker}${escapeHtml(item.seriesName)}</span>
           <strong>${escapeHtml(formatFinancialValue(value, payload, metric.unit))}</strong>
           <em>${escapeHtml(rawFinancialValue(value, rawPrefix))}</em>
+          ${forecastRange}
         </div>`;
       })
       .join("");
@@ -134,6 +140,37 @@ export function financialSeries(payload, points, key, options = {}) {
     symbolSize: 7,
     lineStyle: { width: 3 },
     itemStyle: options.color ? { color: options.color } : undefined,
+    emphasis: { focus: "series" }
+  };
+}
+
+export function financialForecastSeries(payload, points, key, options = {}) {
+  const metricMap = financialMetricMap(payload);
+  const metric = metricMap[options.metricKey] || { label: options.name || key, unit: "money" };
+  return {
+    id: key,
+    name: options.name || metric.label,
+    type: options.type || "bar",
+    yAxisIndex: options.yAxisIndex || 0,
+    data: points.map((point) => {
+      const value = financialValue(point, key);
+      if (value == null) return null;
+      return {
+        value,
+        forecastLower: financialValue(point, `${key}Lower`),
+        forecastUpper: financialValue(point, `${key}Upper`)
+      };
+    }),
+    barMaxWidth: 26,
+    symbolSize: 8,
+    lineStyle: { width: 3, type: "dashed" },
+    itemStyle: {
+      color: options.color,
+      opacity: 0.72,
+      borderColor: options.borderColor || options.color,
+      borderWidth: 2,
+      borderType: "dashed"
+    },
     emphasis: { focus: "series" }
   };
 }

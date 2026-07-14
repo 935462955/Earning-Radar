@@ -4,8 +4,10 @@ import { initFinancials } from "./js/pages/financials/page.js";
 import { initResearch } from "./js/pages/research/page.js";
 import { initResearchHistory } from "./js/pages/researchHistory/page.js";
 import { initWatchlist } from "./js/pages/watchlist/page.js";
+import { loadWatchlist } from "./js/core/watchlist.js";
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  await loadWatchlist();
   const page = document.body.dataset.page;
   if (page === "ranking") initRanking();
   if (page === "calendar") initCalendar();

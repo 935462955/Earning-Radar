@@ -64,7 +64,7 @@ function setRankingSort(key) {
   if (state.ranking) renderRanking(state.ranking, { scrollToTop: true });
 }
 
-function handleRankingWatchlistAdd(event) {
+async function handleRankingWatchlistAdd(event) {
   const button = event.target.closest("[data-watchlist-symbol]");
   if (!button || !state.ranking) return;
   const symbol = button.dataset.watchlistSymbol || "";
@@ -75,7 +75,13 @@ function handleRankingWatchlistAdd(event) {
   }
   const rank = Number(button.dataset.watchlistRank);
   const item = createWatchlistItemFromRankingRow(row, state.ranking.market, Number.isFinite(rank) ? rank : null);
-  const saved = addWatchlistItem(item);
+  let saved;
+  try {
+    saved = await addWatchlistItem(item);
+  } catch (error) {
+    setStatus("#ranking-status", `添加自选失败：${error.message}`, "error");
+    return;
+  }
   if (!saved) {
     setStatus("#ranking-status", "添加自选失败：公司代码为空。", "error");
     return;

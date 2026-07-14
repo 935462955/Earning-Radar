@@ -159,13 +159,18 @@ function renderWatchlist() {
   setStatus("#watchlist-status", `完成：已读取 ${count} 个自选标的。`, "ok");
 }
 
-function handleWatchlistClick(event) {
+async function handleWatchlistClick(event) {
   const button = event.target.closest("[data-watchlist-remove]");
   if (!button) return;
   const key = button.dataset.watchlistRemove;
-  const removed = removeWatchlistItem(key);
-  renderWatchlist();
-  if (removed) setStatus("#watchlist-status", "已删除该自选标的。", "ok");
+  try {
+    const removed = await removeWatchlistItem(key);
+    renderWatchlist();
+    if (removed) setStatus("#watchlist-status", "已删除该自选标的。", "ok");
+  } catch (error) {
+    renderWatchlist();
+    setStatus("#watchlist-status", `删除失败：${error.message}`, "error");
+  }
 }
 
 export function initWatchlist() {

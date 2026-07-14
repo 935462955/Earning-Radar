@@ -21,6 +21,12 @@ const {
 } = require("../features/research");
 const { getChineseTranslation } = require("../features/translation");
 const { getStatus } = require("../features/status");
+const {
+  readWatchlistState,
+  mergeStoredWatchlist,
+  upsertStoredWatchlistItem,
+  removeStoredWatchlistItem
+} = require("../features/watchlist");
 const { readRequestJson, sendJson } = require("./responses");
 const { streamRankingResponse } = require("./rankingStream");
 const { serveStatic } = require("./static");
@@ -118,6 +124,28 @@ async function route(req, res) {
     }
     if (pathname === "/api/translate") {
       sendJson(res, 200, await getChineseTranslation(searchParams.get("text") || "", forceRefresh(searchParams)));
+      return;
+    }
+    if (pathname === "/api/watchlist") {
+      if (req.method === "GET") {
+        const watchlist = await readWatchlistState();
+        sendJson(res, 200, { ...watchlist, storage: "local-file" });
+        return;
+      }
+      if (req.method === "POST") {
+        const body = await readRequestJson(req, 8 * 1024 * 1024);
+        const items = body.item
+          ? await upsertStoredWatchlistItem(body.item)
+          : await mergeStoredWatchlist(body.items || []);
+        sendJson(res, 200, { initialized: true, items, storage: "local-file" });
+        return;
+      }
+      if (req.method === "DELETE") {
+        const items = await removeStoredWatchlistItem(searchParams.get("key") || "");
+        sendJson(res, 200, { initialized: true, items, storage: "local-file" });
+        return;
+      }
+      sendJson(res, 405, { error: "Method Not Allowed" });
       return;
     }
     if (pathname === "/api/financials") {

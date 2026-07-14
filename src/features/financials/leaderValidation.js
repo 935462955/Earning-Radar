@@ -86,6 +86,31 @@ function priorYearPoint(points, latest) {
   return points.find((point) => point.year === latest.year - 1 && !point.quarter) || null;
 }
 
+function latestUnreportedForecast(payload, latestPoint) {
+  return (payload.performanceForecasts || [])
+    .filter((forecast) => forecast?.reportDate && (!latestPoint?.date || forecast.reportDate > latestPoint.date))
+    .slice()
+    .sort((a, b) => String(a.reportDate).localeCompare(String(b.reportDate)))
+    .pop() || null;
+}
+
+function forecastRange(metric, payload) {
+  if (!metric) return "--";
+  const lower = finiteNumber(metric.lower);
+  const upper = finiteNumber(metric.upper);
+  if (lower != null && upper != null && lower !== upper) return `${money(lower, payload)}至${money(upper, payload)}`;
+  return money(finiteNumber(metric.midpoint) ?? lower ?? upper, payload);
+}
+
+function forecastGrowthRange(metric) {
+  if (!metric) return "--";
+  const lower = finiteNumber(metric.growthLower);
+  const upper = finiteNumber(metric.growthUpper);
+  if (lower != null && upper != null && lower !== upper) return `${lower.toFixed(1)}%至${upper.toFixed(1)}%`;
+  const midpoint = finiteNumber(metric.growthMidpoint) ?? lower ?? upper;
+  return midpoint == null ? "--" : `${midpoint.toFixed(1)}%`;
+}
+
 function scoreStatus(score, missing = [], risks = []) {
   const number = finiteNumber(score) || 0;
   if (risks.length && number < 45) return "不通过";
@@ -168,6 +193,7 @@ function buildFinancialLeaderValidation(payload = {}) {
   const latest = points[points.length - 1] || null;
   const previous = points[points.length - 2] || null;
   const priorYear = priorYearPoint(points, latest);
+  const latestForecast = latestUnreportedForecast(payload, latest);
   const evidence = [];
   const missingEvidence = [];
   const killSwitches = [];
@@ -208,6 +234,36 @@ function buildFinancialLeaderValidation(payload = {}) {
   const earningsEvidence = [];
   const earningsMissing = [];
   const earningsRisks = [];
+  const forecastNetIncome = latestForecast?.metrics?.netIncome || null;
+  const forecastAdjustedNetIncome = latestForecast?.metrics?.adjustedNetIncome || null;
+  const forecastRevenue = latestForecast?.metrics?.revenue || null;
+  if (latestForecast) {
+    if (forecastRevenue) {
+      earningsEvidence.push(
+        `${latestForecast.periodLabel}营业收入预告 ${forecastRange(forecastRevenue, payload)}，同比 ${forecastGrowthRange(forecastRevenue)}。`
+      );
+    }
+    if (forecastNetIncome) {
+      earningsEvidence.push(
+        `${latestForecast.periodLabel}归母净利润预告 ${forecastRange(forecastNetIncome, payload)}，同比 ${forecastGrowthRange(forecastNetIncome)}，类型“${latestForecast.type || "未注明"}”。`
+      );
+      const growth = finiteNumber(forecastNetIncome.growthMidpoint);
+      if (growth != null && growth >= 50) earningsScore += 25;
+      else if (growth != null && growth >= 20) earningsScore += 14;
+      else if (growth != null && growth < 0) earningsRisks.push("最新归母净利润预告同比下滑。");
+    } else {
+      earningsMissing.push(`${latestForecast.periodLabel}未披露归母净利润预告区间。`);
+    }
+    if (forecastAdjustedNetIncome) {
+      earningsEvidence.push(
+        `${latestForecast.periodLabel}扣非净利润预告 ${forecastRange(forecastAdjustedNetIncome, payload)}，同比 ${forecastGrowthRange(forecastAdjustedNetIncome)}。`
+      );
+      const adjustedGrowth = finiteNumber(forecastAdjustedNetIncome.growthMidpoint);
+      if (adjustedGrowth != null && adjustedGrowth < 0) earningsRisks.push("最新扣非净利润预告同比下滑。");
+    } else {
+      earningsMissing.push(`${latestForecast.periodLabel}未披露扣非净利润预告区间，主业驱动仍需结合公告正文判断。`);
+    }
+  }
   if (revenueYoy != null) {
     earningsEvidence.push(`${pointLabel(latest)} 营收同比 ${pct(revenueYoy)}，营收 ${money(latest.revenue, payload)}。`);
     if (revenueYoy >= 0.5) earningsScore += 20;
@@ -369,17 +425,17 @@ function buildFinancialLeaderValidation(payload = {}) {
     version: 1,
     generatedAt: new Date().toISOString(),
     framework: "十倍股启动初期七项验证",
-    latestPeriod: pointLabel(latest),
+    latestPeriod: latestForecast?.periodLabel || pointLabel(latest),
     score,
     level,
-    summary: `基于 ${pointLabel(latest)} 结构化财务初筛，当前为“${level}”。强项和缺口需要继续用公告、调研、行业数据、估值和机构持仓补证。`,
+    summary: `基于 ${pointLabel(latest)} 已披露财务${latestForecast ? `及 ${latestForecast.periodLabel}` : ""}初筛，当前为“${level}”。强项和缺口需要继续用公告、调研、行业数据、估值和机构持仓补证。`,
     checks,
     killSwitches,
     missingEvidence: [...new Set(missingEvidence)].slice(0, 18),
     evidence: [...new Set(evidence)].slice(0, 18),
     watchItems: [...new Set(watchItems)].slice(0, 8),
     methodology:
-      "本面板只基于结构化财务与股东人数数据做初筛：七项标准中的新品/市场、赛道渗透率、满产排队、管理层增减持、机构持仓等仍需要公告、调研、行业数据库和交易数据补证。"
+      "本面板基于结构化财务、A股业绩预告与股东人数数据做初筛；预告区间与已披露实际值严格区分。七项标准中的新品/市场、赛道渗透率、满产排队、管理层增减持、机构持仓等仍需要公告、调研、行业数据库和交易数据补证。"
   };
 }
 
