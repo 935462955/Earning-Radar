@@ -6,8 +6,20 @@
 
 项目建议使用 Node.js 20 或更高版本。ECharts 已作为前端图表库加入并随 `public/vendor/echarts.min.js` 本地提供；如需重新安装依赖，可执行 `pnpm install`。
 
+### 本机常驻（macOS）
+
+安装为 macOS 用户级后台服务，登录后自动启动，进程异常退出时自动重启：
+
 ```bash
-cd /Users/bytedance/Documents/Codex/2026-06-17/new-chat
+bash scripts/install-launchd.sh
+```
+
+安装后访问 `http://localhost:4173/`。服务日志位于 `~/Library/Logs/Earning-Radar/`。
+
+### 临时启动
+
+```bash
+cd /Users/bytedance/Documents/Codex/2026-06-17/Earning-Radar
 SEC_USER_AGENT="earnings-radar your@email.com" pnpm start
 ```
 
