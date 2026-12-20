@@ -59,7 +59,8 @@ export default defineConfig({
         financials: page("financials.html"),
         watchlist: page("watchlist.html"),
         research: page("research.html"),
-        researchHistory: page("research-history.html")
+        researchHistory: page("research-history.html"),
+        indices: page("indices.html")
       }
     }
   }

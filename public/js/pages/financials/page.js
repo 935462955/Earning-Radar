@@ -3,7 +3,11 @@ import { $, setStatus } from "../../core/dom.js";
 import { formatDateTime } from "../../core/format.js";
 import { state } from "../../core/state.js";
 import { addWatchlistItem, createWatchlistItemFromFinancialPayload, isInWatchlist } from "../../core/watchlist.js";
-import { renderFinancialAiPanel, renderFinancialMinesweeperPanel } from "./aiPanel.js";
+import {
+  renderFinancialAiPanel,
+  renderFinancialMinesweeperPanel,
+  renderFinancialValidationProgressPanel
+} from "./aiPanel.js";
 import { disposeFinancialCharts, renderFinancialCharts } from "./charts.js";
 import {
   financialDisplayPoints,
@@ -28,7 +32,9 @@ const WATCHLIST_METRICS = [
 ];
 
 let analysisProgressPollToken = 0;
+let validationProgressPollToken = 0;
 let latestAnalysisProgress = null;
+let latestValidationProgress = null;
 
 function financialAnalysisRequestId(params = financialPageParams()) {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -53,12 +59,36 @@ async function pollFinancialAnalysisProgress(requestId) {
       if (token !== analysisProgressPollToken) return;
       if (progress.status && progress.status !== "missing") {
         latestAnalysisProgress = progress;
-        renderFinancialAi({ status: "loading", analysisProgress: progress });
+        renderFinancialAi({ status: "loading", analysisMode: "analysis", analysisProgress: progress });
         if (progress.status === "completed" || progress.status === "failed") return;
       }
     } catch {
       // The analysis request remains authoritative; a transient polling failure
       // should not turn the whole analysis into an error.
+    }
+    await waitForProgressPoll(800);
+  }
+}
+
+function stopFinancialValidationProgressPolling() {
+  validationProgressPollToken += 1;
+}
+
+async function pollFinancialValidationProgress(requestId) {
+  const token = ++validationProgressPollToken;
+  while (token === validationProgressPollToken) {
+    try {
+      const progress = await fetchJson(
+        `/api/financials/analyze/progress?requestId=${encodeURIComponent(requestId)}`
+      );
+      if (token !== validationProgressPollToken) return;
+      if (progress.status && progress.status !== "missing") {
+        latestValidationProgress = progress;
+        renderFinancialValidationProgressPanel({ status: "loading", analysisProgress: progress });
+        if (progress.status === "completed" || progress.status === "failed") return;
+      }
+    } catch {
+      // The validation request remains authoritative; polling is best-effort.
     }
     await waitForProgressPoll(800);
   }
@@ -179,8 +209,11 @@ function renderFinancials(payload) {
     minesweeperPanel.hidden = true;
     minesweeperPanel.innerHTML = "";
   }
+  renderFinancialValidationProgressPanel({ status: "missing" });
   const aiButton = $("#analyze-financials");
   if (aiButton) aiButton.disabled = false;
+  const validationButton = $("#validate-financial-leader");
+  if (validationButton) validationButton.disabled = false;
   updateFinancialMinesweeperButton(payload);
   updateFinancialWatchlistButton(payload);
   $("#financial-title").textContent = `${payload.symbol} ${name}`;
@@ -234,23 +267,22 @@ async function loadFinancialAiAnalysis(force = false, options = {}) {
   if (button && !options.cacheOnly) {
     button.disabled = true;
     button.classList.add("loading");
-    button.textContent = force ? "重新分析中" : "AI 分析中";
+    button.textContent = force ? "重新分析中" : "大模型分析中";
   }
   if (!options.cacheOnly) {
     latestAnalysisProgress = null;
-    renderFinancialAi({ status: "loading", analysisProgress: null });
+    renderFinancialAi({ status: "loading", analysisMode: "analysis", analysisProgress: null });
     void pollFinancialAnalysisProgress(requestId);
   }
   try {
     const cacheOnly = options.cacheOnly ? "&cacheOnly=1" : "";
     const progressRequest = requestId ? `&requestId=${encodeURIComponent(requestId)}` : "";
     const payload = await fetchJson(
-      `/api/financials/analyze?market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}${cacheOnly}${progressRequest}`
+      `/api/financials/analyze?mode=analysis&market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}${cacheOnly}${progressRequest}`
     );
     if (!options.cacheOnly) stopFinancialAnalysisProgressPolling();
     if (options.cacheOnly && payload.status === "missing") return;
     state.financialAiAnalysis = payload;
-    if (payload.status === "ok") applyAiLeaderValidation(payload);
     renderFinancialAi(payload);
   } catch (error) {
     if (!options.cacheOnly) {
@@ -273,7 +305,64 @@ async function loadFinancialAiAnalysis(force = false, options = {}) {
     if (button && !options.cacheOnly) {
       button.disabled = !state.financialPayload;
       button.classList.remove("loading");
-      button.textContent = "AI 分析";
+      button.textContent = "大模型分析";
+    }
+  }
+}
+
+async function loadFinancialLeaderValidation(force = false, options = {}) {
+  const params = financialPageParams();
+  const button = $("#validate-financial-leader");
+  const requestId = options.cacheOnly ? "" : financialAnalysisRequestId(params);
+  if (button && !options.cacheOnly) {
+    button.disabled = true;
+    button.classList.add("loading");
+    button.textContent = force ? "重新验证中" : "七项验证中";
+  }
+  if (!options.cacheOnly) {
+    latestValidationProgress = null;
+    renderFinancialValidationProgressPanel({ status: "loading", analysisProgress: null });
+    void pollFinancialValidationProgress(requestId);
+    setStatus("#financial-status", "正在执行 AI 七项验证并按证据缺口自动补证...");
+  }
+  try {
+    const cacheOnly = options.cacheOnly ? "&cacheOnly=1" : "";
+    const progressRequest = requestId ? `&requestId=${encodeURIComponent(requestId)}` : "";
+    const payload = await fetchJson(
+      `/api/financials/analyze?mode=validation&market=${encodeURIComponent(params.market)}&symbol=${encodeURIComponent(params.symbol)}${force ? "&force=1" : ""}${cacheOnly}${progressRequest}`
+    );
+    if (!options.cacheOnly) stopFinancialValidationProgressPolling();
+    if (options.cacheOnly && payload.status === "missing") return;
+    if (payload.status === "ok") {
+      applyAiLeaderValidation(payload);
+      if (!options.cacheOnly) {
+        renderFinancialValidationProgressPanel({ status: "ok", analysisProgress: payload.analysisProgress });
+        setStatus("#financial-status", "AI 七项验证完成。", "ok");
+      }
+    } else if (!options.cacheOnly) {
+      renderFinancialValidationProgressPanel({
+        status: "error",
+        message: payload.message || "AI 七项验证未完成。",
+        analysisProgress: payload.analysisProgress || latestValidationProgress
+      });
+      setStatus("#financial-status", payload.message || "AI 七项验证未完成。", "error");
+    }
+  } catch (error) {
+    if (!options.cacheOnly) {
+      stopFinancialValidationProgressPolling();
+      const serverProgress = error.payload?.analysisProgress || latestValidationProgress;
+      renderFinancialValidationProgressPanel({
+        status: "error",
+        message: error.message,
+        analysisProgress: serverProgress
+      });
+      setStatus("#financial-status", `AI 七项验证失败：${error.message}`, "error");
+    }
+  } finally {
+    if (button && !options.cacheOnly) {
+      button.disabled = !state.financialPayload;
+      button.classList.remove("loading");
+      button.textContent = "AI 七项验证";
     }
   }
 }
@@ -292,12 +381,14 @@ async function loadFinancials(force = false) {
     );
     renderFinancials(payload);
     loadFinancialAiAnalysis(false, { cacheOnly: true });
+    loadFinancialLeaderValidation(false, { cacheOnly: true });
     setStatus("#financial-status", `完成：读取 ${financialDisplayPoints(payload).length} 个报告期。`, "ok");
   } catch (error) {
     setStatus("#financial-status", `读取失败：${error.message}`, "error");
     updateFinancialWatchlistButton(null);
     updateFinancialMinesweeperButton(null);
     loadFinancialAiAnalysis(false, { cacheOnly: true });
+    loadFinancialLeaderValidation(false, { cacheOnly: true });
   } finally {
     if (button) {
       button.disabled = false;
@@ -315,6 +406,7 @@ export function initFinancials() {
   }
   $("#refresh-financials")?.addEventListener("click", () => loadFinancials(true));
   $("#analyze-financials")?.addEventListener("click", () => loadFinancialAiAnalysis(false));
+  $("#validate-financial-leader")?.addEventListener("click", () => loadFinancialLeaderValidation(false));
   $("#run-financial-minesweeper")?.addEventListener("click", () => loadFinancialMinesweeper(false));
   $("#add-financial-watchlist")?.addEventListener("click", handleFinancialWatchlistAdd);
   window.addEventListener("resize", () => {

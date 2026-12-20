@@ -87,7 +87,8 @@ function ashareRowToRanking(row, quote = {}, options = {}, cashFlowMetric = {}, 
       grossMargin: Number.isFinite(Number(row.XSMLL)) ? Number(row.XSMLL) / 100 : null,
       grossMarginDelta: null,
       operatingMargin: null,
-      operatingMarginDelta: null
+      operatingMarginDelta: null,
+      roe: Number.isFinite(Number(row.WEIGHTAVG_ROE)) ? Number(row.WEIGHTAVG_ROE) / 100 : null
     }
   };
 }

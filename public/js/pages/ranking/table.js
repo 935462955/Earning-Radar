@@ -17,6 +17,41 @@ import {
   updateSortIndicators
 } from "./sort.js";
 
+function valuationMetricText(metric) {
+  if (!metric || !Number.isFinite(Number(metric.value))) return "";
+  return `${metric.label} ${Number(metric.value).toFixed(1)}`;
+}
+
+function valuationAdjustmentText(value) {
+  const number = Number(value || 0);
+  return number > 0 ? `+${number}` : String(number);
+}
+
+function valuationSummary(row) {
+  const valuation = row.valuation;
+  if (!valuation) return "";
+  const metricText = Object.values(valuation.metrics || {})
+    .map(valuationMetricText)
+    .filter(Boolean)
+    .join(" · ");
+  const title = [
+    valuation.reason || "",
+    valuation.caveat || "",
+    valuation.methods?.length ? `方法：${valuation.methods.join("、")}` : "",
+    valuation.tradeDate ? `估值日期：${valuation.tradeDate}` : ""
+  ].filter(Boolean).join("；");
+  return `<div class="valuation-summary ${escapeHtml(valuation.tone || "neutral")}" title="${escapeHtml(title)}">
+    <div class="valuation-score-line">
+      <span>基本面 ${escapeHtml(String(valuation.baseScore ?? row.baseScore ?? "--"))}</span>
+      <strong>估值 ${escapeHtml(valuationAdjustmentText(valuation.adjustment))}</strong>
+    </div>
+    ${Number(valuation.rawScore) > 100 ? `<small>${escapeHtml(`排序分 ${valuation.rawScore}，综合分按100封顶`)}</small>` : ""}
+    <span class="valuation-template">${escapeHtml(valuation.templateLabel || "估值待分类")}</span>
+    ${metricText ? `<small>${escapeHtml(metricText)}</small>` : ""}
+    <small>${escapeHtml(`置信度 ${valuation.confidence || "低"}${valuation.status === "ok" ? "" : " · 暂不修正"}`)}</small>
+  </div>`;
+}
+
 export function renderRankingTable(payload, rowsToDisplay, options = {}) {
   const body = $("#ranking-body");
   if (!payload.rows.length) {
@@ -70,6 +105,7 @@ export function renderRankingTable(payload, rowsToDisplay, options = {}) {
           <div class="score-bar" style="--score:${row.score}">
             <strong>${row.score}</strong>
           </div>
+          ${valuationSummary(row)}
           ${reasons}
         </td>
         <td>

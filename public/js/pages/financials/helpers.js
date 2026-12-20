@@ -135,7 +135,7 @@ export function financialSeries(payload, points, key, options = {}) {
     yAxisIndex: options.yAxisIndex || 0,
     data: points.map((point) => financialValue(point, key)),
     smooth: options.smooth !== false,
-    connectNulls: false,
+    connectNulls: options.connectNulls === true,
     barMaxWidth: 26,
     symbolSize: 7,
     lineStyle: { width: 3 },

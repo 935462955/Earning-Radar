@@ -10,20 +10,20 @@ function financialAnalysisCacheSymbol(symbol) {
   return normalizeTicker(symbol) || String(symbol || "").trim();
 }
 
-function financialAnalysisExactCacheName(provider, market, symbol, inputHash) {
-  return `llm-financial-analysis-v7-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
+function financialAnalysisExactCacheName(provider, market, symbol, inputHash, mode = "validation") {
+  return `llm-financial-analysis-v8-${mode}-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
 }
 
 function financialAnalysisLegacyExactCacheName(provider, market, symbol, inputHash) {
   return `llm-financial-analysis-v6-${provider}-${market}-${financialAnalysisCacheSymbol(symbol)}-${inputHash}.json`;
 }
 
-function financialAnalysisLatestCacheName(market, symbol) {
-  return `llm-financial-analysis-latest-v5-${market}-${financialAnalysisCacheSymbol(symbol)}.json`;
+function financialAnalysisLatestCacheName(market, symbol, mode = "validation") {
+  return `llm-financial-analysis-latest-v6-${mode}-${market}-${financialAnalysisCacheSymbol(symbol)}.json`;
 }
 
-async function readLatestFinancialAnalysisCache(market, symbol) {
-  const cached = await readCache(financialAnalysisLatestCacheName(market, symbol), LLM_ANALYSIS_TTL);
+async function readLatestFinancialAnalysisCache(market, symbol, mode = "validation") {
+  const cached = await readCache(financialAnalysisLatestCacheName(market, symbol, mode), LLM_ANALYSIS_TTL);
   if (!cached) return null;
   return {
     ...cached,
@@ -33,15 +33,15 @@ async function readLatestFinancialAnalysisCache(market, symbol) {
   };
 }
 
-async function readAnyFinancialAnalysisCache(market, symbol) {
-  const latest = await readLatestFinancialAnalysisCache(market, symbol);
+async function readAnyFinancialAnalysisCache(market, symbol, mode = "validation") {
+  const latest = await readLatestFinancialAnalysisCache(market, symbol, mode);
   if (latest) return latest;
   const cacheSymbol = financialAnalysisCacheSymbol(symbol);
   const token = `-${market}-${cacheSymbol}-`;
   try {
     const names = (await fs.readdir(CACHE_DIR)).filter(
       (name) =>
-        /^llm-financial-analysis-v7-/.test(name) &&
+        new RegExp(`^llm-financial-analysis-v8-${mode}-`).test(name) &&
         name.includes(token) &&
         name.endsWith(".json")
     );
@@ -55,7 +55,7 @@ async function readAnyFinancialAnalysisCache(market, symbol) {
       if (!best || time > best.time) best = { time, cached };
     }
     if (!best) return null;
-    await writeCache(financialAnalysisLatestCacheName(market, symbol), best.cached);
+    await writeCache(financialAnalysisLatestCacheName(market, symbol, mode), best.cached);
     return {
       ...best.cached,
       cache: "offline",

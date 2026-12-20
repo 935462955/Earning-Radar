@@ -45,6 +45,19 @@ function focusedMetricScore(rawMetrics, options) {
   return { ...score, reasons: ["指定分析：未触发当前亮眼条件，仍展示财务评分"] };
 }
 
+function candidateMetricDate(candidate) {
+  const metrics = candidate?.rawMetrics || {};
+  return [
+    metrics.revenue?.current?.end,
+    metrics.netIncome?.current?.end,
+    candidate?.filing?.reportDate,
+    candidate?.filing?.filingDate
+  ]
+    .filter(Boolean)
+    .sort()
+    .at(-1) || "";
+}
+
 async function focusedUsRankingRow(company, options, force = false, diagnostics = null) {
   const symbol = normalizeTicker(company.ticker);
   const range = recentDisclosureRange();
@@ -64,6 +77,25 @@ async function focusedUsRankingRow(company, options, force = false, diagnostics 
       options
     );
     if (structuredCandidate && hasCurrentStructuredFacts(structuredCandidate.rawMetrics, options)) {
+      const releaseCandidate = await buildEarningsReleaseCandidate(
+        {
+          symbol,
+          sources: ["manual"],
+          calendarDates: [],
+          forced: true,
+          manualQueries: company.queries || []
+        },
+        company,
+        range,
+        force,
+        options
+      );
+      if (releaseCandidate && candidateMetricDate(releaseCandidate) > candidateMetricDate(structuredCandidate)) {
+        return {
+          ...(await enrichFrameCandidate(releaseCandidate, range, force, diagnostics, options)),
+          analysisCache: "focused-release-newer-than-companyfacts"
+        };
+      }
       const resolved = await resolveCandidateFiling(structuredCandidate, range, force, diagnostics);
       return {
         ...(await enrichFrameCandidate(resolved, range, force, diagnostics, options)),
@@ -266,5 +298,6 @@ async function getFocusedUsRankings(force = false, options = parseRankingOptions
 }
 
 module.exports = {
+  candidateMetricDate,
   getFocusedUsRankings
 };

@@ -7,6 +7,10 @@ const {
 } = require("../src/features/analysis/industryAdapters");
 const { financialAnalysisResponseSchema } = require("../src/features/analysis/context");
 const { buildFinancialAnalysisGapPlan } = require("../src/features/financials/analysisGaps");
+const {
+  financialAnalysisExactCacheName,
+  financialAnalysisLatestCacheName
+} = require("../src/features/analysis/cache");
 
 test("industry registry covers the intended public-company families", () => {
   assert.equal(INDUSTRY_ADAPTERS.length, 33);
@@ -56,6 +60,18 @@ test("financial analysis schema requires the four structured research outputs", 
   assert.ok(validation.properties.marketCeilingAnalysis.required.includes("companyMonetization"));
   assert.equal(schema.required.includes("minesweeper"), false);
   assert.equal(Object.hasOwn(schema.properties, "minesweeper"), false);
+});
+
+test("large-model analysis and seven-item validation use isolated caches", () => {
+  const analysisExact = financialAnalysisExactCacheName("codex", "cn", "688519", "same-input", "analysis");
+  const validationExact = financialAnalysisExactCacheName("codex", "cn", "688519", "same-input", "validation");
+  assert.notEqual(analysisExact, validationExact);
+  assert.match(analysisExact, /-analysis-/);
+  assert.match(validationExact, /-validation-/);
+  assert.notEqual(
+    financialAnalysisLatestCacheName("cn", "688519", "analysis"),
+    financialAnalysisLatestCacheName("cn", "688519", "validation")
+  );
 });
 
 test("gap planner prioritizes business, product, ceiling and capacity-cycle queries", () => {

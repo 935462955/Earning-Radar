@@ -21,6 +21,7 @@ const {
 } = require("../features/research");
 const { getChineseTranslation } = require("../features/translation");
 const { getStatus } = require("../features/status");
+const { getIndexDashboard, getIndexHistory } = require("../features/indices");
 const {
   readWatchlistState,
   mergeStoredWatchlist,
@@ -182,12 +183,14 @@ async function route(req, res) {
       const symbol = searchParams.get("symbol") || "";
       const force = forceRefresh(searchParams);
       const cacheOnly = searchParams.get("cacheOnly") === "1";
+      const mode = searchParams.get("mode") === "analysis" ? "analysis" : "validation";
       const progressRun = cacheOnly
         ? null
         : createStoredAnalysisProgress(searchParams.get("requestId") || "", { market, symbol, force });
       try {
         const result = await getFinancialAnalysis(market, symbol, force, {
           cacheOnly,
+          mode,
           progressTracker: progressRun?.tracker || null
         });
         const analysisProgress = progressRun?.complete({
@@ -266,6 +269,15 @@ async function route(req, res) {
     }
     if (pathname === "/api/status") {
       sendJson(res, 200, await getStatus());
+      return;
+    }
+    if (pathname === "/api/index-dashboard") {
+      sendJson(res, 200, await getIndexDashboard(forceRefresh(searchParams)));
+      return;
+    }
+    if (pathname === "/api/index-dashboard/history") {
+      const key = searchParams.get("key") || "csi500";
+      sendJson(res, 200, await getIndexHistory(key, forceRefresh(searchParams)));
       return;
     }
     await serveStatic(req, res, pathname);

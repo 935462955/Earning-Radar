@@ -29,16 +29,43 @@ test("A-share normalization exposes detailed statement line items", () => {
   const point = normalizeAshareFinancialPoint({
     reportDate: "2026-03-31",
     RESEARCH_EXPENSE: 80,
+    TRADE_FINASSET_NOTFVTPL: 1000,
+    DERIVE_FINASSET: 12,
     NOTE_RECE: 120,
+    CONTRACT_ASSET: 45,
+    NONCURRENT_ASSET_1YEAR: 30,
+    GOODWILL: 60,
+    LONG_PREPAID_EXPENSE: 20,
+    OTHER_EQUITY_INVEST: 70,
+    OTHER_NONCURRENT_FINASSET: 90,
     SHORT_LOAN: 750,
+    PREDICT_CURRENT_LIAB: 25,
+    PREDICT_LIAB: 35,
+    LONG_LOAN: 300,
+    BOND_PAYABLE: 200,
+    LONG_PAYABLE: 55,
+    DEFER_TAX_LIAB: 65,
     BUY_SERVICES: 550,
     RECEIVE_INVEST_INCOME: 35,
     NETPROFIT: 95,
     CCE_ADD: -10
   });
   assert.equal(point.researchExpense, 80);
+  assert.equal(point.tradingFinancialAssets, 1000);
+  assert.equal(point.derivativeFinancialAssets, 12);
   assert.equal(point.notesReceivable, 120);
+  assert.equal(point.contractAssets, 45);
+  assert.equal(point.currentPortionNoncurrentAssets, 30);
+  assert.equal(point.goodwill, 60);
+  assert.equal(point.longTermPrepaidExpenses, 20);
+  assert.equal(point.otherEquityInvestments, 70);
+  assert.equal(point.otherNoncurrentFinancialAssets, 90);
   assert.equal(point.shortTermLoans, 750);
+  assert.equal(point.currentProvisions, 25);
+  assert.equal(point.noncurrentProvisions, 35);
+  assert.equal(point.longTermDebt, 500);
+  assert.equal(point.longTermPayables, 55);
+  assert.equal(point.deferredTaxLiabilities, 65);
   assert.equal(point.cashPaidForGoods, 550);
   assert.equal(point.investmentIncomeCash, 35);
   assert.equal(point.netProfit, 95);
@@ -58,10 +85,28 @@ test("US statement concept registry classifies expanded flow and instant metrics
   assert.ok(US_FINANCIAL_CONCEPTS.researchExpense.includes("ResearchAndDevelopmentExpense"));
   assert.ok(US_FINANCIAL_CONCEPTS.investingCashFlow.includes("NetCashProvidedByUsedInInvestingActivities"));
   assert.ok(US_FINANCIAL_CONCEPTS.fixedAssets.includes("PropertyPlantAndEquipmentNet"));
+  assert.deepEqual(US_FINANCIAL_CONCEPTS.otherIncomeExpenseNet, ["NonoperatingIncomeExpense"]);
+  assert.deepEqual(US_FINANCIAL_CONCEPTS.nonOperatingIncome, ["OtherNonoperatingIncomeExpense"]);
   assert.ok(US_FLOW_KEYS.includes("researchExpense"));
   assert.ok(US_FLOW_KEYS.includes("financingCashFlow"));
+  assert.ok(US_FLOW_KEYS.includes("otherIncomeExpenseNet"));
   assert.ok(US_INSTANT_KEYS.includes("accountsPayable"));
   assert.ok(US_INSTANT_KEYS.includes("longTermDebt"));
+});
+
+test("US statement keeps total other income separate from the residual Other line", () => {
+  const values = {
+    operatingProfit: 39_696,
+    otherIncomeExpenseNet: 37_716,
+    nonOperatingIncome: -142,
+    totalProfit: 77_412,
+    incomeTaxExpense: 14_834,
+    netIncome: 62_578
+  };
+  const output = buildUsStatementValues((key) => values[key]);
+  assert.equal(output.otherIncomeExpenseNet, 37_716);
+  assert.equal(output.nonOperatingIncome, -142);
+  assert.equal(output.operatingProfit + output.otherIncomeExpenseNet, output.totalProfit);
 });
 
 test("US statement normalization derives margins, ratios and coverage without turning missing facts into zero", () => {

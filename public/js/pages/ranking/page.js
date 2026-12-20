@@ -28,6 +28,7 @@ import {
 } from "./sort.js";
 
 const productHydrationRequests = new WeakSet();
+const PROFILE_HYDRATION_BATCH_SIZE = 100;
 
 function productTextFromProfile(profile, market) {
   if (!profile) return "";
@@ -47,17 +48,24 @@ async function hydrateRankingProducts(payload) {
   const symbols = [...new Set(payload.rows.map((row) => row.symbol).filter(Boolean))];
   if (!symbols.length) return;
 
-  try {
-    const query = new URLSearchParams({ symbols: symbols.join(",") });
-    const result = await fetchJson(`${companyProfilesEndpoint()}?${query.toString()}`);
+  const profiles = {};
+  for (let index = 0; index < symbols.length; index += PROFILE_HYDRATION_BATCH_SIZE) {
+    const batch = symbols.slice(index, index + PROFILE_HYDRATION_BATCH_SIZE);
+    try {
+      const query = new URLSearchParams({ symbols: batch.join(",") });
+      const result = await fetchJson(`${companyProfilesEndpoint()}?${query.toString()}`);
+      Object.assign(profiles, result.profiles || {});
+    } catch {
+      // Product labels are supplementary; continue hydrating the remaining batches.
+    }
     if (state.ranking !== payload) return;
-    payload.rows.forEach((row) => {
-      row.productSummary = productTextFromProfile(result.profiles?.[row.symbol], payload.market);
-    });
-    renderRanking(payload);
-  } catch {
-    // Product labels are supplementary; keep the ranking usable if profiles fail.
   }
+
+  payload.rows.forEach((row) => {
+    if (!profiles[row.symbol]) return;
+    row.productSummary = productTextFromProfile(profiles[row.symbol], payload.market);
+  });
+  renderRanking(payload);
 }
 
 function clearFocusAutoSearch() {
@@ -93,8 +101,13 @@ function scheduleFocusAutoSearch() {
 }
 
 function setRankingSort(key) {
+  const previousKey = state.rankingSort.key;
   setRankingSortState(key);
   updateSortIndicators();
+  if (isAshareMarket() && (key === "filingDate" || previousKey === "filingDate")) {
+    void loadRanking(false);
+    return;
+  }
   if (state.ranking) renderRanking(state.ranking, { scrollToTop: true });
 }
 
@@ -326,7 +339,7 @@ export function initRanking() {
   document.querySelectorAll("[data-sort-key]").forEach((button) => {
     button.addEventListener("click", () => setRankingSort(button.dataset.sortKey));
   });
-  if (isHkMarket()) setRankingSortState("score");
+  if (isAshareMarket() || isHkMarket()) setRankingSortState("score");
   updateSortIndicators();
   loadRanking(false);
 }

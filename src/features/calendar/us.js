@@ -177,10 +177,17 @@ async function getCalendarSymbolsForRange(range, force = false, diagnostics = nu
       const existing = symbols.get(symbol) || {
         symbol,
         name: row.name || symbol,
-        calendarDates: []
+        calendarDates: [],
+        calendarEvents: []
       };
       existing.name = existing.name || row.name || symbol;
       existing.calendarDates = sourceSet(...existing.calendarDates, result.date);
+      if (!existing.calendarEvents.some((event) => event.date === result.date)) {
+        existing.calendarEvents.push({
+          date: result.date,
+          time: row.time || "time-not-supplied"
+        });
+      }
       symbols.set(symbol, existing);
     }
   }

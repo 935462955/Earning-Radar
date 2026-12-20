@@ -1,7 +1,7 @@
 export const state = {
   ranking: null,
   rankingSort: {
-    key: "filingDate",
+    key: "default",
     direction: "desc"
   },
   calendar: null,

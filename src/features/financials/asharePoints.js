@@ -76,6 +76,11 @@ function pctFromEastmoney(value) {
   return number == null ? null : number / 100;
 }
 
+function sumFiniteOrNull(...values) {
+  const numbers = values.map(finiteOrNull).filter((value) => value != null);
+  return numbers.length ? numbers.reduce((sum, value) => sum + value, 0) : null;
+}
+
 function mergeFinancialRows(...rowSets) {
   const byDate = new Map();
   for (const rows of rowSets) {
@@ -160,29 +165,52 @@ function normalizeAshareFinancialPoint(row) {
     totalLiabilities: finiteOrNull(row.TOTAL_LIABILITIES),
     totalEquity: finiteOrNull(row.TOTAL_EQUITY),
     cash: finiteOrNull(row.MONETARYFUNDS),
+    tradingFinancialAssets: firstFiniteOrNull(row.TRADE_FINASSET_NOTFVTPL, row.TRADE_FINASSET),
+    derivativeFinancialAssets: finiteOrNull(row.DERIVE_FINASSET),
     accountsReceivable: finiteOrNull(row.ACCOUNTS_RECE),
     notesReceivable: finiteOrNull(row.NOTE_RECE),
     financeReceivable: finiteOrNull(row.FINANCE_RECE),
     prepayments: finiteOrNull(row.PREPAYMENT),
     otherReceivables: finiteOrNull(row.TOTAL_OTHER_RECE),
     inventory: finiteOrNull(row.INVENTORY),
+    contractAssets: finiteOrNull(row.CONTRACT_ASSET),
+    heldForSaleAssets: firstFiniteOrNull(row.HOLDSALE_ASSET, row.DIV_HOLDSALE_ASSET),
+    currentPortionNoncurrentAssets: finiteOrNull(row.NONCURRENT_ASSET_1YEAR),
     otherCurrentAssets: finiteOrNull(row.OTHER_CURRENT_ASSET),
     fixedAssets: finiteOrNull(row.FIXED_ASSET),
     constructionInProgress: finiteOrNull(row.CIP),
     rightOfUseAssets: finiteOrNull(row.USERIGHT_ASSET),
     intangibleAssets: finiteOrNull(row.INTANGIBLE_ASSET),
+    goodwill: finiteOrNull(row.GOODWILL),
+    developmentCosts: finiteOrNull(row.DEV_EXPENSE),
+    longTermPrepaidExpenses: finiteOrNull(row.LONG_PREPAID_EXPENSE),
+    investmentProperties: finiteOrNull(row.INVEST_REALESTATE),
+    longTermReceivables: finiteOrNull(row.LONG_RECE),
+    debtInvestments: finiteOrNull(row.CREDITOR_INVEST),
+    otherDebtInvestments: finiteOrNull(row.OTHER_CREDITOR_INVEST),
+    otherEquityInvestments: finiteOrNull(row.OTHER_EQUITY_INVEST),
+    otherNoncurrentFinancialAssets: finiteOrNull(row.OTHER_NONCURRENT_FINASSET),
     longTermEquityInvestment: finiteOrNull(row.LONG_EQUITY_INVEST),
     deferredTaxAssets: finiteOrNull(row.DEFER_TAX_ASSET),
     otherNoncurrentAssets: finiteOrNull(row.OTHER_NONCURRENT_ASSET),
     accountsPayable: finiteOrNull(row.ACCOUNTS_PAYABLE),
     notesPayable: finiteOrNull(row.NOTE_PAYABLE),
     shortTermLoans: finiteOrNull(row.SHORT_LOAN),
+    tradingFinancialLiabilities: finiteOrNull(row.TRADE_FINLIAB),
+    derivativeFinancialLiabilities: finiteOrNull(row.DERIVE_FINLIAB),
     employeeCompensationPayable: finiteOrNull(row.STAFF_SALARY_PAYABLE),
     taxesPayable: finiteOrNull(row.TAX_PAYABLE),
     otherPayables: finiteOrNull(row.TOTAL_OTHER_PAYABLE),
+    heldForSaleLiabilities: firstFiniteOrNull(row.HOLDSALE_LIAB, row.DIV_HOLDSALE_LIAB),
     otherCurrentLiabilities: finiteOrNull(row.OTHER_CURRENT_LIAB),
     currentPortionNoncurrentLiabilities: finiteOrNull(row.NONCURRENT_LIAB_1YEAR),
+    currentProvisions: finiteOrNull(row.PREDICT_CURRENT_LIAB),
+    noncurrentProvisions: finiteOrNull(row.PREDICT_LIAB),
+    longTermDebt: sumFiniteOrNull(row.LONG_LOAN, row.BOND_PAYABLE),
+    longTermPayables: finiteOrNull(row.LONG_PAYABLE),
+    specialPayables: finiteOrNull(row.SPECIAL_PAYABLE),
     leaseLiabilities: finiteOrNull(row.LEASE_LIAB),
+    deferredTaxLiabilities: finiteOrNull(row.DEFER_TAX_LIAB),
     deferredIncome: finiteOrNull(row.DEFER_INCOME),
     contractLiabilities: firstFiniteOrNull(
       row.CONTRACT_LIAB,

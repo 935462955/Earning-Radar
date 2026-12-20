@@ -1,6 +1,7 @@
 const { TEXT_TTL } = require("../../config/serviceSettings");
 const { cachedPdfText } = require("../../clients/pdf");
 const { findSignals, uniqueSignals } = require("../ranking/signals");
+const { refreshAshareCompositeScore } = require("./valuation");
 
 async function scanAsharePdfSignals(row, force = false, diagnostics = null, options = {}) {
   const url = row?.filing?.url || "";
@@ -42,7 +43,12 @@ function mergeTextSignalsIntoRankingRow(row, textSignals) {
   if (!appended.length) return row;
   row.signals = uniqueSignals([...(row.signals || []), ...appended]);
   const textSignalScore = appended.reduce((sum, signal) => sum + signal.score, 0);
-  row.score = Math.min(100, Math.round(row.score + Math.min(35, textSignalScore)));
+  if (row.valuation) {
+    row.baseScore = Math.min(100, Math.round(Number(row.baseScore || 0) + Math.min(35, textSignalScore)));
+    refreshAshareCompositeScore(row);
+  } else {
+    row.score = Math.min(100, Math.round(row.score + Math.min(35, textSignalScore)));
+  }
   row.highlight =
     row.highlight ||
     row.score >= 70 ||

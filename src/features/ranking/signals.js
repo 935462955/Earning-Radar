@@ -2,6 +2,18 @@ const { normalizeSignalText, escapeRegExp } = require("../../core/text");
 
 const SIGNAL_PATTERNS = [
   {
+    label: "行业龙头/全球领先",
+    score: 8,
+    patterns: [
+      /(?:公司|本公司|集团|本集团|发行人)(?:是|为|系|属于|已成为|已经成为|稳居|位居|处于|保持|继续保持)[^。；;]{0,36}(?:全球|世界|国际|国内|全国|行业|产业)(?:领先|龙头|领军|头部|第一(?:梯队)?|最大(?:的)?)[^。；;]{0,28}(?:企业|公司|厂商|供应商|制造商|服务商|平台|地位|之一)?/gi,
+      /(?:公司|本公司|集团|本集团|发行人)[^。；;]{0,30}(?:市场份额|市场占有率|市占率|销售额|销售量|出货量|装机量|产销量)[^。；;]{0,45}(?:排名|位列|位居|稳居|保持)[^。；;]{0,18}(?:全球|世界|国际|国内|全国|行业|产业)?[^。；;]{0,8}(?:第?一|首位|榜首)/gi,
+      /(?:全球|世界|国际|国内|全国|行业|产业)[^。；;]{0,24}(?:市场份额|市场占有率|市占率|销售额|销售量|出货量|装机量|产销量)[^。；;]{0,28}(?:排名|位列|位居|稳居|保持)[^。；;]{0,18}(?:第?一|首位|榜首)/gi,
+      /(?:we|the\s+company|our\s+company|the\s+group)\s+(?:are|is|remain|remains|have\s+become|has\s+become|continue\s+to\s+be)\s+(?:an?\s+|one\s+of\s+the\s+)?(?:global|world(?:'s)?|international|national|industry|market)?\s*(?:leading|leader|leaders|largest|market\s+leader|industry\s+leader)[^.。；;]{0,80}/gi,
+      /(?:we|the\s+company|our\s+company|the\s+group)[^.。；;]{0,80}(?:market\s+share|sales|shipments?|installed\s+base|production)[^.。；;]{0,80}(?:rank(?:ed|s)?|remain(?:ed|s)?|hold(?:s|ing)?)\s+(?:number\s+one|no\.?\s*1|first|the\s+top\s+position)/gi,
+      /(?:rank(?:ed|s)?|remain(?:ed|s)?|hold(?:s|ing)?)\s+(?:number\s+one|no\.?\s*1|first|the\s+top\s+position)[^.。；;]{0,70}(?:globally|worldwide|in\s+the\s+(?:global|worldwide|domestic|industry)\s+market)/gi
+    ]
+  },
+  {
     label: "产品供不应求",
     score: 18,
     patterns: [
@@ -10,7 +22,6 @@ const SIGNAL_PATTERNS = [
       /demand[^.。；;]{0,140}(?:exceeds|exceeded|outpaces|outpaced|exceeding|outpacing|outstrips|outstripped)[^.。；;]{0,80}supply(?:\s+growth)?/gi,
       /growth[^.。；;]{0,120}(?:exceeds|exceeded|exceeding|outpaces|outpaced|outpacing)[^.。；;]{0,60}(?:our\s+)?supply\s+growth/gi,
       /market\s+demand(?:\s+\w+){0,4}\s+exceed(?:s|ed|ing)?(?:\s+\w+){0,4}\s+industry\s+supply/gi,
-      /unable\s+to\s+meet\s+(?:customer\s+)?demand/gi,
       /supply\s+constrained|capacity\s+constrained/gi,
       /sold\s+out|oversubscribed/gi,
       /供不应求|需求(?:持续)?超过(?:行业)?供给|供给(?:无法|不能)满足需求/gi,
@@ -118,6 +129,23 @@ const SIGNAL_PATTERNS = [
 
 function isLikelyNegativeSignal(label, phrase, context) {
   const text = `${phrase} ${context}`.toLowerCase();
+  if (label === "行业龙头/全球领先") {
+    return (
+      /(?:力争|争取|致力于|目标是|目标为|有望|力求|努力|打造|计划|拟|希望)(?:[^。；;]{0,36})(?:领先|龙头|领军|第一)/i.test(text) ||
+      /(?:尚未|未能|不再|失去|落后于|弱于|低于)(?:[^。；;]{0,36})(?:领先|龙头|领军|第一)/i.test(text) ||
+      /\b(?:aim|aims|aspire|aspires|seek|seeks|strive|strives|plan|plans|hope|hopes|expect|expects|may|might|could)\b[^.。；;]{0,80}\b(?:leader|leading|number one|no\.?\s*1|first)\b/i.test(text) ||
+      /\b(?:no longer|not|never|failed to|behind)\b[^.。；;]{0,60}\b(?:leader|leading|number one|no\.?\s*1|first)\b/i.test(text)
+    );
+  }
+  if (
+    ["产品供不应求", "供给偏紧", "需求旺盛", "需求改善"].includes(label) &&
+    (/(?:cannot|can not)\s+assure|no assurance/i.test(text) ||
+      /\bif\b[^.。；;]{0,180}\b(?:demand|supply|capacity)\b/i.test(text) ||
+      /\b(?:may|might|could|would)\b[^.。；;]{0,120}\b(?:unable|fail|insufficient|shortage|constraint|demand|supply)\b/i.test(text) ||
+      /\b(?:risk that|subject to (?:the )?risk|could harm)\b/i.test(text))
+  ) {
+    return true;
+  }
   if (label === "产品价格中枢持续上涨") {
     return (
       /\bunfavorable pricing\b/i.test(text) ||

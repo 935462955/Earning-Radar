@@ -57,8 +57,13 @@ function parseRankingOptions(params = new URLSearchParams()) {
   const includeCashFlow = params.get("cashFlow") === "1";
   const cashFlowThresholdPct = clampNumber(params.get("cashFlowThreshold"), 25, 0, 500);
   const analysisLimit = clampNumber(params.get("limit"), ENRICH_LIMIT, 1, 500);
+  const requestedSortKey = params.get("sort") || "score";
+  const sortKey = requestedSortKey === "filingDate" ? "filingDate" : "score";
+  const sortDirection = params.get("direction") === "asc" ? "asc" : "desc";
   return {
     analysisLimit,
+    sortKey,
+    sortDirection,
     reuseAnalysis: params.get("reuse") !== "0",
     includeCashFlow,
     cashFlowThresholdPct,
@@ -74,6 +79,8 @@ function rankingOptionsFingerprint(options) {
   return hashKey(
     JSON.stringify({
       analysisLimit: options.analysisLimit,
+      sortKey: options.sortKey,
+      sortDirection: options.sortDirection,
       includeCashFlow: options.includeCashFlow,
       cashFlowThresholdPct: options.cashFlowThresholdPct,
       customKeywordRules: options.customKeywordRules,

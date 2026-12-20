@@ -8,6 +8,7 @@ function compactList(items, limit = 30) {
       const symbol = item.symbol ? `<strong>${escapeHtml(item.symbol)}</strong>` : "";
       const name = item.name ? ` ${escapeHtml(item.name)}` : "";
       const date = item.date ? `<strong>${escapeHtml(item.date)}</strong>` : "";
+      const time = item.time ? `；时段：${escapeHtml(item.time.replace(/^time-/, ""))}` : "";
       const reason = item.reason ? ` — ${escapeHtml(item.reason)}` : "";
       const query = item.query ? `指定：${escapeHtml(item.query)} ` : "";
       const detail = item.error ? `；错误：${escapeHtml(item.error)}` : "";
@@ -18,7 +19,7 @@ function compactList(items, limit = 30) {
       const calendarDates = item.calendarDates?.length
         ? `；日历：${escapeHtml(item.calendarDates.slice(0, 4).join(", "))}`
         : "";
-      return `<li>${query}${date}${symbol}${name}${filing}${reason}${sources}${calendarDates}${frame}${concept}${detail}</li>`;
+      return `<li>${query}${date}${symbol}${name}${filing}${time}${reason}${sources}${calendarDates}${frame}${concept}${detail}</li>`;
     })
     .join("");
   const more =
@@ -66,7 +67,11 @@ export function renderDiagnostics(payload) {
     const staticCount = payload.totals.configured;
     const calendarCount = payload.totals.calendarSymbols ?? 0;
     const combinedCount = payload.totals.combinedUniverse ?? staticCount;
-    $("#coverage-summary").textContent = `静态股票池 ${staticCount} 家，最近披露窗口日历 ${calendarCount} 家，合并后 ${combinedCount} 家；SEC 匹配 ${payload.totals.scanned} 家，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，按披露时间选取 ${selected} 家，实际解析财报 ${payload.totals.enriched} 家，最终入榜 ${payload.totals.ranked} 家。分析缓存：复用 ${counts.analysisCacheHits || 0}，新算 ${counts.analysisCacheMisses || 0}。`;
+    const today = payload.todayEarningsCoverage;
+    const todayText = today
+      ? `今日日历 ${today.scheduled} 家，其中盘前 ${today.preMarket} 家；已识别当日 SEC 财报 ${today.secReleased} 家，盘前待发布或待 SEC 提交 ${today.pendingPreMarket} 家。`
+      : "";
+    $("#coverage-summary").textContent = `${todayText}静态股票池 ${staticCount} 家，最近披露窗口日历 ${calendarCount} 家，合并后 ${combinedCount} 家；SEC 匹配 ${payload.totals.scanned} 家，亮眼候选 ${payload.totals.candidates} 家，指定分析 ${payload.totals.forced || 0} 家，按披露时间选取 ${selected} 家，实际解析财报 ${payload.totals.enriched} 家，最终入榜 ${payload.totals.ranked} 家。分析缓存：复用 ${counts.analysisCacheHits || 0}，新算 ${counts.analysisCacheMisses || 0}。`;
   }
   const badge = $("#diagnostics-badge");
   badge.textContent = hardIssues ? `${hardIssues} 个需检查项` : "无接口/解析失败";
@@ -94,6 +99,7 @@ export function renderDiagnostics(payload) {
     ["filingMissing", "财报缺失", "failure"],
     ["textDocsMissing", "文本主文档缺失", "failure"],
     ["textScanFailures", "财报文本解析失败", "failure"],
+    ["todayReleasePending", "今日盘前待发布或待 SEC 提交", "notice"],
     ["filteredByDisclosureWindow", "披露窗口外，未入榜", "notice"],
     ["noCurrentFrameFacts", "SEC frames 无当前期事实，无法判断", "notice"],
     ["noPositiveScore", "有数据但未触发亮眼条件", "neutral"]

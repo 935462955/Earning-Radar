@@ -28,7 +28,8 @@ const US_FINANCIAL_CONCEPTS = {
     "GoodwillImpairmentLoss"
   ],
   creditImpairmentIncome: ["ProvisionForDoubtfulAccounts", "ProvisionForLoanLeaseAndOtherLosses"],
-  nonOperatingIncome: ["OtherNonoperatingIncomeExpense", "NonoperatingIncomeExpense"],
+  otherIncomeExpenseNet: ["NonoperatingIncomeExpense"],
+  nonOperatingIncome: ["OtherNonoperatingIncomeExpense"],
   totalProfit: [
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"
@@ -149,6 +150,7 @@ const US_FLOW_KEYS = [
   "fairValueChangeIncome",
   "assetImpairmentIncome",
   "creditImpairmentIncome",
+  "otherIncomeExpenseNet",
   "nonOperatingIncome",
   "totalProfit",
   "incomeTaxExpense",

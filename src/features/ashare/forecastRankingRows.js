@@ -104,7 +104,8 @@ function ashareForecastRowToRanking(row, quote = {}, options = {}, notice = null
       grossMargin: null,
       grossMarginDelta: null,
       operatingMargin: null,
-      operatingMarginDelta: null
+      operatingMarginDelta: null,
+      roe: null
     },
     forecast: {
       type: row.PREDICT_TYPE || "",

@@ -4,6 +4,7 @@ import { initFinancials } from "./js/pages/financials/page.js";
 import { initResearch } from "./js/pages/research/page.js";
 import { initResearchHistory } from "./js/pages/researchHistory/page.js";
 import { initWatchlist } from "./js/pages/watchlist/page.js";
+import { initIndices } from "./js/pages/indices/page.js";
 import { loadWatchlist } from "./js/core/watchlist.js";
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -15,4 +16,5 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (page === "research") initResearch();
   if (page === "research-history") initResearchHistory();
   if (page === "watchlist") initWatchlist();
+  if (page === "indices") initIndices();
 });

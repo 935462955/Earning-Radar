@@ -23,6 +23,22 @@ function ashareStockUrl(symbol) {
   return `https://quote.eastmoney.com/${prefix}${code}.html`;
 }
 
+function xueqiuAshareStockUrl(symbol) {
+  const code = String(symbol || "").replace(/\D/g, "").slice(0, 6);
+  if (!code) return "";
+  const prefix = code.startsWith("6") ? "SH" : code.startsWith("8") || code.startsWith("4") || code.startsWith("9") ? "BJ" : "SZ";
+  return `https://xueqiu.com/S/${prefix}${code}`;
+}
+
+function domesticAshareStockLinks(item) {
+  const eastmoneyUrl = item.stockUrl || ashareStockUrl(item.symbol);
+  const xueqiuUrl = xueqiuAshareStockUrl(item.symbol);
+  return [
+    { label: "东财", url: eastmoneyUrl },
+    { label: "雪球", url: xueqiuUrl }
+  ];
+}
+
 function hkStockUrl(symbol) {
   const code = String(symbol || "").replace(/\D/g, "").slice(-5).padStart(5, "0");
   return code ? `https://quote.eastmoney.com/hk/${code}.html` : "";
@@ -39,12 +55,8 @@ export function stockLinksHtml(item, market = currentMarket()) {
     : market === "hk"
       ? [{ label: "东财", url: item.stockUrl || hkStockUrl(item.symbol) }]
       : item.stockLinks?.length
-    ? item.stockLinks
-    : item.stockUrl
-      ? [{ label: "股票页", url: item.stockUrl }]
-      : ashareStockUrl(item.symbol)
-        ? [{ label: "股票页", url: ashareStockUrl(item.symbol) }]
-      : [];
+        ? item.stockLinks
+        : domesticAshareStockLinks(item);
   return links
     .filter((link) => link.url)
     .map(

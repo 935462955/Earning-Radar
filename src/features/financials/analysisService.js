@@ -36,18 +36,21 @@ const FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT = Math.max(
   Math.min(24, Number(process.env.FINANCIAL_ANALYSIS_GAP_QUERY_LIMIT || 14) || 14)
 );
 
-function analysisCacheIsComplete(cached) {
+function analysisCacheIsComplete(cached, mode = "validation") {
   return Boolean(
     cached &&
+      (cached.analysisMode === mode || (mode === "validation" && !cached.analysisMode)) &&
       cached.analysisContractVersion === FINANCIAL_ANALYSIS_CONTRACT_VERSION &&
       cached.analysis &&
-      cached.analysis.leaderValidation &&
-      cached.analysis.leaderValidation.businessProfile &&
-      cached.analysis.leaderValidation.keyCatalyst &&
-      cached.analysis.leaderValidation.marketCeilingAnalysis &&
-      cached.analysis.leaderValidation.supplyExpansion &&
-      cached.analysis.gapReview &&
-      Array.isArray(cached.gapRounds)
+      (mode === "analysis" || (
+        cached.analysis.leaderValidation &&
+        cached.analysis.leaderValidation.businessProfile &&
+        cached.analysis.leaderValidation.keyCatalyst &&
+        cached.analysis.leaderValidation.marketCeilingAnalysis &&
+        cached.analysis.leaderValidation.supplyExpansion &&
+        cached.analysis.gapReview &&
+        Array.isArray(cached.gapRounds)
+      ))
   );
 }
 
@@ -207,10 +210,12 @@ function supplementTimingDetail(result = {}) {
 }
 
 async function getFinancialLlmAnalysis(market, symbol, force = false, options = {}) {
+  const analysisMode = options.mode === "analysis" ? "analysis" : "validation";
   if (options.cacheOnly) {
-    const cached = await readAnyFinancialAnalysisCache(market, symbol);
-    return analysisCacheIsComplete(cached) ? cached : {
+    const cached = await readAnyFinancialAnalysisCache(market, symbol, analysisMode);
+    return analysisCacheIsComplete(cached, analysisMode) ? cached : {
       status: "missing",
+      analysisMode,
       market,
       symbol: financialAnalysisCacheSymbol(symbol),
       message: "这只股票还没有离线 AI 分析缓存"
@@ -254,26 +259,34 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
   );
   progress.start("analysis_context", "构建行业适配分析上下文");
   const context = buildFinancialAnalysisContext(financials, { profile, externalContext, evidencePackage });
-  const inputHash = hashKey(JSON.stringify(stableAnalysisInputForHash(context)));
+  const stableInput = stableAnalysisInputForHash(context);
+  const baseInputHash = hashKey(JSON.stringify(stableInput));
+  const inputHash = hashKey(JSON.stringify({
+    analysisMode,
+    input: stableInput
+  }));
   progress.finish("analysis_context", "构建行业适配分析上下文完成", {
     adapter: context.industryResearchPlan?.classification?.primaryIndustry || ""
   });
-  const cacheName = financialAnalysisExactCacheName(ANALYSIS_PROVIDER, market, symbol, inputHash);
+  const cacheName = financialAnalysisExactCacheName(ANALYSIS_PROVIDER, market, symbol, inputHash, analysisMode);
   if (!force) {
     progress.start("cache_lookup", "检查可复用分析缓存");
     const cached = await readCache(cacheName, LLM_ANALYSIS_TTL);
-    if (analysisCacheIsComplete(cached)) {
-      await writeCache(financialAnalysisLatestCacheName(market, symbol), cached);
+    if (analysisCacheIsComplete(cached, analysisMode)) {
+      await writeCache(financialAnalysisLatestCacheName(market, symbol, analysisMode), cached);
       progress.finish("cache_lookup", "命中完整分析缓存", { hit: true, mode: "exact" });
       return { ...cached, cache: "hit", cacheMode: "exact" };
     }
-    const legacyCacheName = financialAnalysisLegacyExactCacheName(ANALYSIS_PROVIDER, market, symbol, inputHash);
-    const legacyCached = await readCache(legacyCacheName, LLM_ANALYSIS_TTL);
-    if (analysisCacheIsComplete(legacyCached)) {
-      await writeCache(cacheName, legacyCached);
-      await writeCache(financialAnalysisLatestCacheName(market, symbol), legacyCached);
-      progress.finish("cache_lookup", "命中兼容分析缓存", { hit: true, mode: "legacy-exact" });
-      return { ...legacyCached, cache: "hit", cacheMode: "legacy-exact" };
+    if (analysisMode === "validation") {
+      const legacyCacheName = financialAnalysisLegacyExactCacheName(ANALYSIS_PROVIDER, market, symbol, baseInputHash);
+      const legacyCached = await readCache(legacyCacheName, LLM_ANALYSIS_TTL);
+      if (analysisCacheIsComplete(legacyCached, analysisMode)) {
+        const migrated = { ...legacyCached, analysisMode };
+        await writeCache(cacheName, migrated);
+        await writeCache(financialAnalysisLatestCacheName(market, symbol, analysisMode), migrated);
+        progress.finish("cache_lookup", "命中兼容分析缓存", { hit: true, mode: "legacy-exact" });
+        return { ...migrated, cache: "hit", cacheMode: "legacy-exact" };
+      }
     }
     progress.finish("cache_lookup", "未命中完整分析缓存", { hit: false });
   }
@@ -304,7 +317,8 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
   const usedQueries = [];
   const usedSupplementDocuments = new Set();
 
-  for (let index = 0; index < FINANCIAL_ANALYSIS_GAP_ROUNDS; index += 1) {
+  const gapRoundLimit = analysisMode === "validation" ? FINANCIAL_ANALYSIS_GAP_ROUNDS : 0;
+  for (let index = 0; index < gapRoundLimit; index += 1) {
     const roundNumber = index + 1;
     const planStage = `gap_plan_${roundNumber}`;
     progress.start(planStage, `第 ${roundNumber} 轮检查证据缺口`);
@@ -422,6 +436,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
 
   const payload = {
     analysisContractVersion: FINANCIAL_ANALYSIS_CONTRACT_VERSION,
+    analysisMode,
     status: "ok",
     provider: finalProviderResult.provider,
     model: finalProviderResult.model,
@@ -452,7 +467,7 @@ async function getFinancialLlmAnalysis(market, symbol, force = false, options = 
   };
   await runProgressStep(progress, "cache_write", "写入分析缓存", async () => {
     await writeCache(cacheName, payload);
-    await writeCache(financialAnalysisLatestCacheName(market, symbol), payload);
+    await writeCache(financialAnalysisLatestCacheName(market, symbol, analysisMode), payload);
   });
   return payload;
 }

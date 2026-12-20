@@ -51,8 +51,7 @@ function ashareMarketCapDisplay(value) {
   return `¥${Math.round(Number(value)).toLocaleString("en-US")}`;
 }
 
-async function fetchAshareQuotes(secucodes, force = false) {
-  const wanted = new Set(secucodes.map((item) => String(item || "").slice(0, 6)).filter(Boolean));
+async function fetchAshareMarketSnapshot(force = false) {
   try {
     const latestUrl = eastmoneyDataUrl("RPT_VALUEANALYSIS_DET", {
       pageNumber: "1",
@@ -63,7 +62,7 @@ async function fetchAshareQuotes(secucodes, force = false) {
     });
     const latest = await cachedEastmoneyJson(latestUrl, force, SEC_TTL);
     const tradeDate = ashareDate(latest?.result?.data?.[0]?.TRADE_DATE);
-    if (!tradeDate) return new Map();
+    if (!tradeDate) return [];
     const rows = await fetchEastmoneyPaged(
       "RPT_VALUEANALYSIS_DET",
       {
@@ -71,29 +70,39 @@ async function fetchAshareQuotes(secucodes, force = false) {
         sortColumns: "SECURITY_CODE",
         sortTypes: "1",
         columns:
-          "SECURITY_CODE,SECUCODE,SECURITY_NAME_ABBR,TOTAL_MARKET_CAP,NOTLIMITED_MARKETCAP_A,BOARD_NAME,TRADE_DATE",
+          "SECURITY_CODE,SECUCODE,SECURITY_NAME_ABBR,TOTAL_MARKET_CAP,NOTLIMITED_MARKETCAP_A,BOARD_NAME,TRADE_DATE,PE_TTM,PB_MRQ,PS_TTM",
         filter: `(TRADE_DATE='${tradeDate}')`
       },
       force
     );
-    const output = new Map();
-    for (const item of rows) {
+    return rows.map((item) => {
       const code = String(item.SECURITY_CODE || "").slice(0, 6);
-      if (wanted.size && !wanted.has(code)) continue;
-      output.set(code, {
+      return {
         symbol: code,
         secucode: item.SECUCODE || "",
         name: item.SECURITY_NAME_ABBR || code,
         marketCap: Number(item.TOTAL_MARKET_CAP) || null,
         floatMarketCap: Number(item.NOTLIMITED_MARKETCAP_A) || null,
         industry: item.BOARD_NAME || "",
-        tradeDate
-      });
-    }
-    return output;
+        tradeDate,
+        peTtm: Number.isFinite(Number(item.PE_TTM)) ? Number(item.PE_TTM) : null,
+        pbMrq: Number.isFinite(Number(item.PB_MRQ)) ? Number(item.PB_MRQ) : null,
+        psTtm: Number.isFinite(Number(item.PS_TTM)) ? Number(item.PS_TTM) : null
+      };
+    }).filter((item) => item.symbol);
   } catch {
-    return new Map();
+    return [];
   }
+}
+
+async function fetchAshareQuotes(secucodes, force = false) {
+  const wanted = new Set(secucodes.map((item) => String(item || "").slice(0, 6)).filter(Boolean));
+  const snapshot = await fetchAshareMarketSnapshot(force);
+  return new Map(
+    snapshot
+      .filter((item) => !wanted.size || wanted.has(item.symbol))
+      .map((item) => [item.symbol, item])
+  );
 }
 
 module.exports = {
@@ -105,5 +114,6 @@ module.exports = {
   ashareReportPdfUrl,
   ashareNoticePageUrl,
   ashareMarketCapDisplay,
+  fetchAshareMarketSnapshot,
   fetchAshareQuotes
 };

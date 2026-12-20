@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>财务报表分析</title>
-    <link rel="stylesheet" href="/styles.css?v=20260714h" />
+    <link rel="stylesheet" href="/styles.css?v=20260715b" />
     <script src="/vendor/echarts.min.js" defer></script>
-    <script type="module" src="/app.js?v=20260714h"></script>
+    <script type="module" src="/app.js?v=20260715b"></script>
   </head>
   <body data-page="financials" data-market="us">
     <header class="topbar">
@@ -21,6 +21,7 @@
         <a href="/ashare-calendar.html">A股日历</a>
         <a href="/hk.html">港股排名</a>
         <a href="/hk-calendar.html">港股日历</a>
+        <a href="/indices.html">指数看板</a>
         <a href="/watchlist.html">我的自选</a>
         <a href="/research.html">调研雷达</a>
       </nav>
@@ -34,7 +35,10 @@
         </div>
         <div class="actions">
           <button class="secondary-button" id="analyze-financials" type="button" disabled>
-            AI 分析
+            大模型分析
+          </button>
+          <button class="secondary-button" id="validate-financial-leader" type="button" disabled>
+            AI 七项验证
           </button>
           <button class="secondary-button" id="run-financial-minesweeper" type="button" disabled>
             财报排雷
@@ -61,6 +65,7 @@
       </section>
 
       <section class="leader-validation-panel" id="financial-leader-validation" aria-label="龙头潜力七项验证" hidden></section>
+      <section class="financial-ai-panel" id="financial-validation-progress" aria-label="AI 七项验证进度" hidden></section>
 
       <section class="status-line" id="financial-status" role="status"></section>
       <section class="financial-ai-panel" id="financial-ai-panel" aria-label="大模型分析" hidden></section>

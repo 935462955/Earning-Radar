@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>全球指数营收与市值看板</title>
+    <link rel="stylesheet" href="/styles.css?v=20260720a" />
+    <script src="/vendor/echarts.min.js" defer></script>
+    <script type="module" src="/app.js?v=20260720a"></script>
+  </head>
+  <body data-page="indices">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">ER</span><span>财报雷达</span></a>
+      <nav class="nav-tabs" aria-label="主导航">
+        <a href="/">美股排名</a><a href="/calendar.html">美股日历</a>
+        <a href="/ashare.html">A股排名</a><a href="/ashare-calendar.html">A股日历</a>
+        <a href="/hk.html">港股排名</a><a href="/hk-calendar.html">港股日历</a>
+        <a class="active" href="/indices.html">指数看板</a>
+        <a href="/watchlist.html">我的自选</a><a href="/research.html">调研雷达</a>
+      </nav>
+    </header>
+
+    <main class="shell index-dashboard-shell">
+      <section class="toolbar">
+        <div>
+          <h1>全球指数营收与市值看板</h1>
+          <p id="index-dashboard-subtitle">选择一个指数，查看 2018 年至今每个季度的总市值与 TTM 总营收</p>
+        </div>
+        <div class="actions">
+          <button class="primary-button" id="refresh-index-dashboard" type="button"><span aria-hidden="true">↻</span>刷新数据</button>
+        </div>
+      </section>
+
+      <section class="index-method-strip" aria-label="估值口径">
+        <div><span>聚合 PE</span><strong>总市值 ÷ TTM 总净利润</strong></div>
+        <div><span>聚合 P/S</span><strong>总市值 ÷ TTM 总营收</strong></div>
+        <div><span>历史频率</span><strong>默认季度末，可切换年度</strong></div>
+      </section>
+
+      <section class="index-filter-row" aria-label="市场筛选">
+        <div class="index-filter-tabs" id="index-market-filters">
+          <button class="active" type="button" data-index-region="all">全部指数</button>
+          <button type="button" data-index-region="us">美股</button>
+          <button type="button" data-index-region="cn">A股</button>
+        </div>
+        <span id="index-dashboard-freshness">等待读取</span>
+      </section>
+
+      <section class="status-line" id="index-dashboard-status" role="status"></section>
+
+      <section class="index-selected-panel" id="index-selected-panel" aria-label="选中指数概览">
+        <div class="index-selected-heading">
+          <div><span id="selected-index-region">--</span><h2 id="selected-index-title">选择一个指数</h2><p id="selected-index-source">--</p></div>
+          <div class="index-valuation-pill"><span id="selected-index-pe-label">聚合 PE</span><strong id="selected-index-pe">--</strong></div>
+        </div>
+        <div class="index-kpi-grid">
+          <div><span>总市值</span><strong id="selected-index-market-cap">--</strong><small id="selected-index-market-cap-note">--</small></div>
+          <div><span>TTM 总营收</span><strong id="selected-index-revenue">--</strong><small id="selected-index-revenue-coverage">--</small></div>
+          <div><span>TTM 总净利润</span><strong id="selected-index-net-income">--</strong><small id="selected-index-profit-coverage">--</small></div>
+          <div><span>聚合 P/S</span><strong id="selected-index-ps">--</strong><small id="selected-index-companies">--</small></div>
+        </div>
+      </section>
+
+      <section class="index-history-card" aria-label="选中指数历史趋势">
+        <div class="index-section-heading index-history-heading">
+          <div><span>历史趋势</span><h2 id="index-history-title">指数总市值与 TTM 总营收</h2><small id="index-history-composition">正在读取历史口径</small></div>
+          <div class="index-frequency-tabs" aria-label="时间频率">
+            <button class="active" type="button" data-index-frequency="quarterly">季度</button>
+            <button type="button" data-index-frequency="annual">年度</button>
+          </div>
+        </div>
+        <div class="index-history-status" id="index-history-status" role="status">正在读取季度历史数据…</div>
+        <div class="index-history-chart" id="index-history-chart"></div>
+        <div class="table-scroll index-history-table-wrap">
+          <table class="index-history-table">
+            <thead id="index-history-head"><tr><th>期间</th><th>快照日</th><th>TTM 总营收</th><th>总市值</th><th>聚合 P/S</th><th>营收覆盖</th></tr></thead>
+            <tbody id="index-history-body"><tr><td colspan="6" class="empty-cell">正在读取历史数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="index-comparison-panel" aria-label="指数横向比较">
+        <div class="index-section-heading"><div><span>指数选择</span><h2>切换历史序列</h2></div><p>点击一行，主图只展示该指数的时间序列</p></div>
+        <div class="table-scroll">
+          <table class="index-comparison-table">
+            <thead><tr><th>指数</th><th>市场</th><th>总市值</th><th>TTM 总营收</th><th>TTM 总净利润</th><th>聚合 PE</th><th>聚合 P/S</th><th>成分/覆盖</th><th>数据日</th></tr></thead>
+            <tbody id="index-comparison-body"><tr><td colspan="9" class="empty-cell">正在读取指数数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="index-detail-grid">
+        <article class="index-comparison-panel">
+          <div class="index-section-heading"><div><span>集中度</span><h2 id="index-top-title">头部成分股</h2></div><p>按总市值排序</p></div>
+          <div class="table-scroll">
+            <table class="index-top-table"><thead><tr><th>公司</th><th>总市值</th><th>占比</th><th>TTM 营收</th><th>TTM 净利润</th></tr></thead><tbody id="index-top-body"></tbody></table>
+          </div>
+        </article>
+        <article class="index-method-card">
+          <div class="index-section-heading"><div><span>使用前必读</span><h2>口径与数据源</h2></div></div>
+          <ul id="index-methodology-list"></ul>
+          <div class="index-source-links" id="index-source-links"></div>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

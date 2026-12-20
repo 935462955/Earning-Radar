@@ -24,6 +24,7 @@ This project has been refactored so HTTP routes enter stable feature modules fir
 | US ranking | `src/features/ranking/index.js` | `src/features/ranking/usService.js` plus `src/features/us/*` helpers | `src/features/ranking/us/` |
 | A-share ranking | `src/features/ranking/index.js` | `src/features/ranking/ashareService.js` plus `src/features/ashare/*` helpers | `src/features/ranking/cn/` |
 | Earnings calendars | `src/features/calendar/index.js` | `src/features/calendar/us.js` and `src/features/calendar/ashare.js` | `src/features/calendar/` |
+| Index dashboard | `src/features/indices/index.js` | `src/features/indices/service.js` | `src/features/indices/` |
 | Company profiles | `src/features/companyProfiles/index.js` | `src/features/companyProfiles/service.js` | `src/features/companyProfiles/` |
 | Financial statements | `src/features/financials/index.js` | `src/features/financials/service.js` | `src/features/financials/` |
 | Financial AI analysis | `src/features/financials/index.js` | `src/features/financials/analysisService.js` plus `src/features/analysis/*` helpers | `src/features/analysis/` |
@@ -141,6 +142,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `/api/rankings`, `/api/rankings/stream`
 - `/api/ashare-rankings`, `/api/ashare-rankings/stream`
 - `/api/calendar`, `/api/ashare-calendar`
+- `/api/index-dashboard`, `/api/index-dashboard/history?key=csi500`
 - `/api/company-profiles`, `/api/ashare-company-profiles`
 - `/api/financials`, `/api/financials/minesweeper`, `/api/financials/analyze`, `/api/financials/analyze/progress`, `/api/financials/analyze/active`
 - `/api/research/analyze`
@@ -168,6 +170,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/pages/ranking/page.js`: ranking page event binding, focus auto-search, SSE refresh flow, local cache use, and summary/diagnostic orchestration.
 - `public/js/pages/calendar/helpers.js`: calendar/date, market-cap, profile text, and expansion helpers.
 - `public/js/pages/calendar/page.js`: calendar page event binding, month grid, day panel, company-profile hydration, translation, and calendar API calls.
+- `public/js/pages/indices/page.js`: index selection, quarterly/annual history rendering, snapshot tables, and dual-axis chart orchestration.
 - `public/js/pages/financials/helpers.js`: financial page params, metric formatting, point selection, and ECharts option helpers.
 - `public/js/pages/financials/summary.js`: financial summary cards, period table, and source/accuracy-method panel rendering.
 - `public/js/pages/financials/charts.js`: financial ECharts lifecycle, chart definitions, and chart rendering.
@@ -176,7 +179,7 @@ All API route wiring is centralized in `src/http/routes.js`. Shared response hel
 - `public/js/pages/research/page.js`: research page event binding, source/result rendering, and research-analysis API calls.
 - `public/styles.css`: current shared and page-specific styles.
 - `public/*.html`: static page shells.
-- `public/vendor/echarts.min.js`: local chart library used by `financials.html`.
+- `public/vendor/echarts.min.js`: local chart library used by `financials.html` and `indices.html`.
 
 Target frontend split:
 

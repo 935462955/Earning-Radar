@@ -337,7 +337,7 @@ function renderProgressStepDetails(detail = {}) {
   ].filter(Boolean).join("");
 }
 
-function renderAnalysisProgress(progress = null, { final = false } = {}) {
+function renderAnalysisProgress(progress = null, { final = false, mode = "validation" } = {}) {
   const steps = Array.isArray(progress?.steps) ? progress.steps : [];
   const current = progress?.currentStep || null;
   const elapsedMs = progress?.elapsedMs || 0;
@@ -377,8 +377,39 @@ function renderAnalysisProgress(progress = null, { final = false } = {}) {
           : `<div class="ai-progress-step running"><i aria-hidden="true"></i><div><strong>创建分析任务</strong><small>等待服务端返回第一步进度</small></div><time>0.0秒</time></div>`
       }
     </div>
-    ${!final ? `<p class="ai-progress-note">流程：财务数据 → 公司/行业资料 → 财报证据 → 首轮模型 → 按缺口联网补证。服务端优先抓取可审计正文；抓取失败时由 Codex 直接联网兜底补证。</p>` : ""}
+    ${!final ? `<p class="ai-progress-note">${mode === "analysis"
+      ? "流程：财务数据 → 公司/行业资料 → 财报证据 → 大模型分析。本按钮不会等待七项验证的缺口补证。"
+      : "流程：财务数据 → 公司/行业资料 → 财报证据 → 首轮模型 → 按缺口联网补证。服务端优先抓取可审计正文；抓取失败时由 Codex 直接联网兜底补证。"}</p>` : ""}
   </div>`;
+}
+
+export function renderFinancialValidationProgressPanel(payload = {}) {
+  const panel = $("#financial-validation-progress");
+  if (!panel) return;
+  if (payload.status === "missing") {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  const progress = payload.analysisProgress || null;
+  const final = payload.status === "ok" || payload.status === "error";
+  panel.hidden = false;
+  panel.innerHTML = `<section class="ai-analysis-card">
+    <div class="ai-analysis-header">
+      <div>
+        <span>AI 七项验证</span>
+        <h2>${escapeHtml(
+          payload.status === "error"
+            ? "验证失败"
+            : final
+              ? "验证完成"
+              : progress?.currentStep?.message || "正在启动七项验证..."
+        )}</h2>
+      </div>
+    </div>
+    ${payload.status === "error" ? `<p class="bad">${escapeHtml(payload.message || "调用失败")}</p>` : ""}
+    ${renderAnalysisProgress(progress, { final, mode: "validation" })}
+  </section>`;
 }
 
 export function renderFinancialAiPanel(payload, { onRerun } = {}) {
@@ -399,7 +430,7 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
           <h2>${escapeHtml(progress?.currentStep?.message || "正在分析财务报表...")}</h2>
         </div>
       </div>
-      ${renderAnalysisProgress(progress)}
+      ${renderAnalysisProgress(progress, { mode: payload.analysisMode })}
     </section>`;
     return;
   }
@@ -426,7 +457,7 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
         <button class="secondary-button" id="rerun-financial-ai" type="button">重试</button>
       </div>
       <p class="bad">${escapeHtml(payload.message || "调用失败")}</p>
-      ${payload.analysisProgress ? renderAnalysisProgress(payload.analysisProgress, { final: true }) : ""}
+      ${payload.analysisProgress ? renderAnalysisProgress(payload.analysisProgress, { final: true, mode: payload.analysisMode }) : ""}
     </section>`;
     bindRerunButton(onRerun);
     return;
@@ -452,8 +483,8 @@ export function renderFinancialAiPanel(payload, { onRerun } = {}) {
     </div>
     <p class="ai-summary">${escapeHtml(analysis.summary || "")}</p>
     <div class="ai-overall">${escapeHtml(analysis.overall || "")}</div>
-    ${payload.analysisProgress ? renderAnalysisProgress(payload.analysisProgress, { final: true }) : ""}
-    ${renderGapReview(payload)}
+    ${payload.analysisProgress ? renderAnalysisProgress(payload.analysisProgress, { final: true, mode: payload.analysisMode }) : ""}
+    ${payload.analysisMode === "analysis" ? "" : renderGapReview(payload)}
     ${renderEvidenceCoverage(payload.evidencePackage)}
     <div class="ai-analysis-grid">
       ${renderFinancialAiSection("增长", analysis.growth)}

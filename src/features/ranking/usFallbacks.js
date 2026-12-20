@@ -8,6 +8,15 @@ const {
   hasCurrentStructuredFacts
 } = require("./usCandidates");
 
+function shouldScanEarningsReleaseCandidate(item, symbolsWithCurrentJsonFacts, releaseFallbackStart) {
+  const hasRecentCalendarRelease =
+    item.sources.includes("calendar") && latestDate(item.calendarDates) >= releaseFallbackStart;
+  return Boolean(
+    hasRecentCalendarRelease ||
+      (!symbolsWithCurrentJsonFacts.has(item.symbol) && (item.forced || item.sources.includes("static")))
+  );
+}
+
 async function scanCompanyfactsFallbackCandidates({
   universeItems,
   tickerMap,
@@ -89,7 +98,7 @@ async function scanCompanyfactsFallbackCandidates({
 }
 
 async function scanEarningsReleaseFallbackCandidates({
-  structuredFallbackUniverseItems,
+  universeItems,
   tickerMap,
   symbolsWithCurrentJsonFacts,
   range,
@@ -99,10 +108,12 @@ async function scanEarningsReleaseFallbackCandidates({
   diagnostics,
   progress
 }) {
-  const releaseUniverseItems = structuredFallbackUniverseItems.filter(
-    (item) => !symbolsWithCurrentJsonFacts.has(item.symbol)
+  const releaseUniverseItems = universeItems.filter(
+    (item) =>
+      tickerMap.has(item.symbol) &&
+      shouldScanEarningsReleaseCandidate(item, symbolsWithCurrentJsonFacts, releaseFallbackStart)
   );
-  emitProgress(progress, "earnings-release", `companyfacts 仍缺核心指标，扫描 8-K/6-K 业绩新闻稿：${releaseUniverseItems.length} 家`, {
+  emitProgress(progress, "earnings-release", `扫描最新 8-K/6-K 业绩新闻稿并覆盖旧季度数据：${releaseUniverseItems.length} 家`, {
     candidates: releaseUniverseItems.length,
     since: releaseFallbackStart
   });
@@ -114,7 +125,13 @@ async function scanEarningsReleaseFallbackCandidates({
   const releaseCandidatesRaw = await mapLimit(releaseUniverseItems, 4, async (item) => {
     const company = tickerMap.get(item.symbol);
     try {
-      const candidate = await buildEarningsReleaseCandidate(item, company, range, force, options);
+      const candidate = await buildEarningsReleaseCandidate(
+        item,
+        company,
+        { ...range, start: releaseFallbackStart },
+        force,
+        options
+      );
       if (candidate) {
         releaseMatched += 1;
         if (candidate.releaseCache === "hit") releaseCacheHits += 1;
@@ -167,6 +184,7 @@ async function scanEarningsReleaseFallbackCandidates({
 }
 
 module.exports = {
+  shouldScanEarningsReleaseCandidate,
   scanCompanyfactsFallbackCandidates,
   scanEarningsReleaseFallbackCandidates
 };

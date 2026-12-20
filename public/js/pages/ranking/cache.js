@@ -1,6 +1,6 @@
 import { currentMarket } from "../../core/market.js";
 
-const LOCAL_RANKING_CACHE_VERSION = 3;
+const LOCAL_RANKING_CACHE_VERSION = 11;
 const LOCAL_RANKING_CACHE_PREFIX = "earningsRadar.rankingPayload";
 
 function hashText(value) {

@@ -1,5 +1,6 @@
 import { $ } from "../../core/dom.js";
 import { currentMarket } from "../../core/market.js";
+import { state } from "../../core/state.js";
 
 function readAnalysisOptions() {
   return {
@@ -54,6 +55,8 @@ export function rankingQuery(force = false) {
   const params = new URLSearchParams();
   if (force) params.set("force", "1");
   params.set("limit", String(options.limit));
+  params.set("sort", state.rankingSort.key);
+  params.set("direction", state.rankingSort.direction);
   params.set("reuse", options.reuse ? "1" : "0");
   if (options.cashFlow) {
     params.set("cashFlow", "1");

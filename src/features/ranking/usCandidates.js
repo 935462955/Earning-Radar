@@ -6,6 +6,7 @@ const { cachedSecJson } = require("../../clients/sec");
 const { sourceSet } = require("../../core/collections");
 const { readCache, writeCache } = require("../../core/cache");
 const { normalizeTicker, cikPad } = require("../../core/symbols");
+const { latestDate } = require("../../core/date");
 const {
   sortFinancialPoints,
   rawMetricsFromFinancialPoints
@@ -70,8 +71,10 @@ async function resolveCandidateFiling(candidate, range, force, diagnostics) {
 }
 
 async function buildEarningsReleaseCandidate(universeItem, company, range, force, options) {
+  const sameDayCalendarCompany = latestDate(universeItem.calendarDates) === range.today;
+  const filingForce = force || sameDayCalendarCompany;
   const submissionsUrl = `https://data.sec.gov/submissions/CIK${cikPad(company.cik)}.json`;
-  const submissions = await cachedSecJson(submissionsUrl, force);
+  const submissions = await cachedSecJson(submissionsUrl, filingForce);
   const filings = zipFilings(submissions.filings?.recent);
   const releaseFilings = latestEarningsReleaseFilings(filings, range);
   const latestFormalFiling = latestFormalFilingAfter(filings, releaseFilings[0], range);
@@ -82,7 +85,7 @@ async function buildEarningsReleaseCandidate(universeItem, company, range, force
     if (candidate) return candidate;
   }
   for (const filing of releaseFilings) {
-    const parsed = await parseEarningsReleaseFiling(company.cik, filing, force);
+    const parsed = await parseEarningsReleaseFiling(company.cik, filing, filingForce);
     if (!parsed?.rawMetrics) continue;
     const metricScore = scoreMetrics(parsed.rawMetrics, options);
     if (metricScore.score <= 0 && !universeItem?.forced) continue;

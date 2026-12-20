@@ -20,6 +20,7 @@
         <a href="/ashare-calendar.html">A股日历</a>
         <a href="/hk.html">港股排名</a>
         <a href="/hk-calendar.html">港股日历</a>
+        <a href="/indices.html">指数看板</a>
         <a href="/watchlist.html">我的自选</a>
         <a href="/research.html">调研雷达</a>
       </nav>
@@ -60,8 +61,8 @@
             </div>
             <div>
               <span>分析顺序</span>
-              <strong>披露时间优先</strong>
-              <p>扫描最近披露窗口内全部 A股记录，仍按营收、归母净利、ROE、毛利率和现金流评分过滤。</p>
+              <strong>综合分优先</strong>
+              <p>先按基本面亮眼度过滤，再用细分行业当前估值修正排序；低估值不能让弱基本面公司直接入榜。</p>
             </div>
             <div>
               <span>文本方法</span>
@@ -140,7 +141,7 @@
               <tr>
                 <th>排名</th>
                 <th><button class="sort-button" type="button" data-sort-key="symbol">公司 <span class="sort-indicator" data-sort-indicator="symbol">↕</span></button></th>
-                <th><button class="sort-button" type="button" data-sort-key="score">分数 <span class="sort-indicator" data-sort-indicator="score">↕</span></button></th>
+                <th><button class="sort-button" type="button" data-sort-key="score">综合分 / 估值 <span class="sort-indicator" data-sort-indicator="score">↓</span></button></th>
                 <th><button class="sort-button" type="button" data-sort-key="filingDate">财报披露 <span class="sort-indicator" data-sort-indicator="filingDate">↓</span></button></th>
                 <th><button class="sort-button" type="button" data-sort-key="nextEarningsDate">下次财报 <span class="sort-indicator" data-sort-indicator="nextEarningsDate">↕</span></button></th>
                 <th><button class="sort-button" type="button" data-sort-key="preview">当日预判 <span class="sort-indicator" data-sort-indicator="preview">↕</span></button></th>

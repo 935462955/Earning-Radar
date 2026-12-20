@@ -62,6 +62,10 @@ const { mapLimit } = require("../../core/async");
 const { readCache, writeCache } = require("../../core/cache");
 const { toDateOnly, parseDate, addDays } = require("../../core/date");
 const { emitProgress } = require("../../core/progress");
+const {
+  buildTodayEarningsCoverage,
+  rankingCacheIsFreshEnough
+} = require("./todayCoverage");
 
 async function getRankings(force = false, options = parseRankingOptions(), progress = null) {
   if (options.focusCompanyQueries.length) {
@@ -75,7 +79,10 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
   emitProgress(progress, "cache", force ? "强制刷新：跳过排名缓存" : "检查排名缓存");
   if (!force) {
     const cached = await readCache(cacheName, RANKING_TTL);
-    if (cached?.diagnostics?.version === RANKING_DIAGNOSTICS_VERSION) {
+    if (
+      cached?.diagnostics?.version === RANKING_DIAGNOSTICS_VERSION &&
+      rankingCacheIsFreshEnough(cached)
+    ) {
       emitProgress(progress, "cache", "命中排名缓存，准备返回结果", {
         ranked: cached.totals?.ranked || 0,
         generatedAt: cached.generatedAt
@@ -135,7 +142,7 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
   }
 
   const { releaseCandidates, releaseSymbols } = await scanEarningsReleaseFallbackCandidates({
-    structuredFallbackUniverseItems,
+    universeItems,
     tickerMap,
     symbolsWithCurrentJsonFacts,
     range,
@@ -149,6 +156,9 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
     diagnostics.noCurrentFrameFacts = diagnostics.noCurrentFrameFacts.filter(
       (item) => !releaseSymbols.has(item.symbol)
     );
+    for (let index = candidates.length - 1; index >= 0; index -= 1) {
+      if (releaseSymbols.has(candidates[index].symbol)) candidates.splice(index, 1);
+    }
     candidates.push(...releaseCandidates);
   }
   const orderedCandidates = sortCandidatesByDisclosureTime(candidates);
@@ -227,7 +237,7 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
         filingDate: row.filing?.filingDate || "",
         reportDate: row.filing?.reportDate || "",
         metricScore: row.score,
-        reason: `有财报数据，但分数低于亮眼阈值 ${RANKING_MIN_SCORE}，或未触发高景气/自定义条件`
+        reason: `有财报数据，但净利润未确认正值或分数低于亮眼阈值 ${RANKING_MIN_SCORE}`
       }))
   );
   const nextEarnings = await getNextNasdaqEarningsMap(
@@ -245,6 +255,13 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
   }
   await attachAnnouncementReactions(ranked, "us", force, progress);
   diagnostics.noPositiveScore = sortDiagnosticsByFilingDate(diagnostics.noPositiveScore);
+  const todayEarningsCoverage = buildTodayEarningsCoverage(
+    calendarUniverse,
+    range,
+    ranked,
+    diagnostics
+  );
+  diagnostics.todayReleasePending = todayEarningsCoverage.pendingItems;
   emitProgress(progress, "diagnostics", "整理覆盖与异常列表");
   diagnostics.counts = diagnosticsCounts(diagnostics);
 
@@ -274,6 +291,7 @@ async function getRankings(force = false, options = parseRankingOptions(), progr
       nextEarnings: "Nasdaq earnings calendar",
       priceReaction: "Nasdaq historical daily close"
     },
+    todayEarningsCoverage,
     nextEarningsStats: nextEarnings.stats,
     totals: {
       configured: universe.symbols.length,

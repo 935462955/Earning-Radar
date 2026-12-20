@@ -8,7 +8,7 @@ function growthSortValue(metric) {
 
 function sortableValue(row, key) {
   if (key === "symbol") return row.symbol || "";
-  if (key === "score") return row.score;
+  if (key === "score") return row.valuation?.rawScore ?? row.score;
   if (key === "filingDate") {
     const time = Date.parse(row.filing?.filingDate || "");
     return Number.isNaN(time) ? null : time;
@@ -48,6 +48,7 @@ function compareSortableValues(a, b) {
 
 export function sortedRankingRows(rows) {
   const { key, direction } = state.rankingSort;
+  if (key === "default") return [...rows];
   return rows
     .map((row, index) => ({ row, index }))
     .sort((a, b) => {

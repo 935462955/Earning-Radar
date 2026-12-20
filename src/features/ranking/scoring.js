@@ -54,7 +54,7 @@ function suppressImmaterialNetIncomeTurnaround(metrics) {
 
   if (!hasMaterialValue && !hasMaterialMargin) {
     netIncome.growth.turnaroundSuppressed = true;
-    netIncome.growth.turnaroundReason = `归母净利润为正但金额低于 ${formatNumber(NET_INCOME_TURNAROUND_MIN_VALUE)}，且归母净利率低于 ${(
+    netIncome.growth.turnaroundReason = `净利润为正但金额低于 ${formatNumber(NET_INCOME_TURNAROUND_MIN_VALUE)}，且净利率低于 ${(
       NET_INCOME_TURNAROUND_MIN_MARGIN * 100
     ).toFixed(1)}%`;
   }
@@ -71,7 +71,7 @@ function scoreMetrics(metrics, options = {}) {
       [0.1, 10, "同比>10%"]
     ]
   });
-  addGrowthScore(state, "归母净利", metrics.netIncome, {
+  addGrowthScore(state, "净利润", metrics.netIncome, {
     turnaround: 28,
     steps: [
       [1, 32, "同比翻倍"],

@@ -29,14 +29,25 @@ function sortCandidatesByDisclosureTime(candidates) {
   });
 }
 
+function hasPositiveNetIncome(row) {
+  const metric = row?.metrics?.netIncome || row?.rawMetrics?.netIncome || row?.netIncome;
+  const value = Number(metric?.current?.value ?? metric?.current?.val);
+  return Number.isFinite(value) && value > 0;
+}
+
+function hasKnownNonPositiveNetIncome(row) {
+  const metric = row?.metrics?.netIncome || row?.rawMetrics?.netIncome || row?.netIncome;
+  const rawValue = metric?.current?.value ?? metric?.current?.val;
+  if (rawValue == null || rawValue === "") return false;
+  const value = Number(rawValue);
+  return Number.isFinite(value) && value <= 0;
+}
+
 function isBrightRankingRow(row) {
-  return Boolean(
-    row?.forced ||
-      Number(row?.score || 0) >= RANKING_MIN_SCORE ||
-      row?.highlight ||
-      (row?.signals || []).length ||
-      (row?.customFindings || []).length
-  );
+  const qualityScore = Number(row?.baseScore ?? row?.score ?? 0);
+  if (row?.forced) return true;
+  if (!hasPositiveNetIncome(row) || hasKnownNonPositiveNetIncome(row)) return false;
+  return qualityScore >= RANKING_MIN_SCORE;
 }
 
 function analysisCacheName(candidate, range, frameInfo, options) {
@@ -71,6 +82,7 @@ function analysisCacheName(candidate, range, frameInfo, options) {
 module.exports = {
   candidateDisclosureTime,
   sortCandidatesByDisclosureTime,
+  hasPositiveNetIncome,
   isBrightRankingRow,
   analysisCacheName
 };

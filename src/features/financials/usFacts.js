@@ -11,7 +11,7 @@ const US_STATEMENT_COVERAGE_KEYS = {
   income: [
     "revenue", "operatingCost", "grossProfit", "researchExpense", "salesExpense",
     "managementExpense", "sellingGeneralAdministrativeExpense", "financeExpense",
-    "interestIncome", "investmentIncome", "nonOperatingIncome", "assetImpairmentIncome", "totalProfit",
+    "interestIncome", "investmentIncome", "otherIncomeExpenseNet", "nonOperatingIncome", "assetImpairmentIncome", "totalProfit",
     "incomeTaxExpense", "operatingProfit", "netIncome"
   ],
   balance: [

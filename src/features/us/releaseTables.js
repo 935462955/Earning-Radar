@@ -34,6 +34,26 @@ function numericValuesFromRow(row) {
   return numericValuesFromCellText(typeof row === "string" ? row : row?.text || "");
 }
 
+function numericValuesAfterLabel(text, labelPattern, limit = 4) {
+  const source = String(text || "");
+  const flags = labelPattern.flags.replaceAll("g", "");
+  const pattern = new RegExp(labelPattern.source, flags);
+  const match = pattern.exec(source);
+  if (!match) return [];
+  let tail = source.slice(match.index + match[0].length);
+  const values = [];
+  const tokenPattern = /^\s*(\(?-?\d[\d,]*(?:\.\d+)?\)?\s*%?)/;
+  while (values.length < limit) {
+    const token = tail.match(tokenPattern);
+    if (!token) break;
+    const value = rowNumberTokenToValue(token[1]);
+    if (value == null) break;
+    values.push(value);
+    tail = tail.slice(token[0].length);
+  }
+  return values;
+}
+
 function htmlTableRows(html) {
   return [...String(html || "").matchAll(/<tr[\s\S]*?<\/tr>/gi)]
     .map((match) => {
@@ -57,6 +77,7 @@ module.exports = {
   numericValuesFromCellText,
   numericValuesFromCells,
   numericValuesFromRow,
+  numericValuesAfterLabel,
   htmlTableRows,
   findFinancialRow
 };

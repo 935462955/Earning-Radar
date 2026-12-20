@@ -8,7 +8,7 @@ const { readCache, writeCache } = require("../../core/cache");
 const { ashareDate } = require("../../core/date");
 const { emitProgress } = require("../../core/progress");
 const { mapLimit } = require("../../core/async");
-const { fetchAshareQuotes } = require("../ashare/market");
+const { fetchAshareMarketSnapshot } = require("../ashare/market");
 const { getNextAshareAppointmentMapForRows } = require("../ashare/appointments");
 const { isAshareRow } = require("../ashare/filters");
 const {
@@ -31,6 +31,7 @@ const {
   mergeTextSignalsIntoRankingRow
 } = require("../ashare/textSignals");
 const { ashareForecastNetIncome } = require("../ashare/forecastMetrics");
+const { applyAshareValuations } = require("../ashare/valuation");
 const {
   buildAshareCashFlowLookups,
   ashareCashFlowMetricForRow,
@@ -52,10 +53,6 @@ const {
 } = require("../ashare/reportNotices");
 const { emptyNextEarnings } = require("../calendar/shared");
 const { isBrightRankingRow } = require("./candidates");
-const {
-  compareRankingRows,
-  sortRankingRows
-} = require("./rows");
 const { selectDisplayRowsWithForced } = require("./selection");
 const {
   parseRankingOptions,
@@ -64,7 +61,36 @@ const {
 const { recentDisclosureRange } = require("./ranges");
 const { attachAnnouncementReactions } = require("./reactions");
 
-const ASHARE_DATA_FILTER_VERSION = 16;
+const ASHARE_DATA_FILTER_VERSION = 23;
+
+function compareAshareRankingRows(a, b) {
+  const reportPeriodDiff = String(b?.filing?.reportDate || "").localeCompare(String(a?.filing?.reportDate || ""));
+  if (reportPeriodDiff !== 0) return reportPeriodDiff;
+  const scoreDiff = Number(b?.valuation?.rawScore ?? b?.score ?? 0) - Number(a?.valuation?.rawScore ?? a?.score ?? 0);
+  if (scoreDiff !== 0) return scoreDiff;
+  const filingDiff = String(b?.filing?.filingDate || "").localeCompare(String(a?.filing?.filingDate || ""));
+  if (filingDiff !== 0) return filingDiff;
+  return String(a?.symbol || "").localeCompare(String(b?.symbol || ""));
+}
+
+function sortAshareRankingRows(rows = []) {
+  return [...rows].sort(compareAshareRankingRows);
+}
+
+function compareAshareRankingRowsByDisclosure(a, b, direction = "desc") {
+  const filingDiff = String(a?.filing?.filingDate || "").localeCompare(String(b?.filing?.filingDate || ""));
+  if (filingDiff !== 0) return direction === "asc" ? filingDiff : -filingDiff;
+  return compareAshareRankingRows(a, b);
+}
+
+function ashareRankingSort(options = {}) {
+  if (options.sortKey !== "filingDate") return compareAshareRankingRows;
+  return (a, b) => compareAshareRankingRowsByDisclosure(a, b, options.sortDirection);
+}
+
+function sortAshareRankingRowsForOptions(rows = [], options = {}) {
+  return [...rows].sort(ashareRankingSort(options));
+}
 
 async function getAshareRankings(force = false, options = parseRankingOptions(), progress = null) {
   const startedAt = Date.now();
@@ -96,15 +122,15 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
   const rows = mergedCandidates.candidates.map((candidate) => candidate.row);
   const manualRows = resolveAshareRowQueries(rows, options.focusCompanyQueries);
   emitProgress(progress, "ashare-quotes", `读取 A股市值和行业数据：${rows.length} 家`);
-  const quoteMap = await fetchAshareQuotes(rows.map((row) => row.SECUCODE), force);
+  const marketSnapshot = await fetchAshareMarketSnapshot(force);
+  const quoteMap = new Map(marketSnapshot.map((quote) => [quote.symbol, quote]));
   emitProgress(progress, "ashare-score", `计算 A股亮眼评分：正式财报 ${actualRows.length} 条，业绩预告 ${forecastRows.length} 条`);
   const cashFlowLookups = await buildAshareCashFlowLookups(actualRows, options, force);
   const netIncomeQoqLookups = await buildAshareNetIncomeQoqLookups(mergedCandidates.candidates, force);
   const forecastRowsUsed = mergedCandidates.candidates
     .filter((candidate) => candidate.type === "forecast")
     .map((candidate) => candidate.row);
-  const allRanked = mergedCandidates.candidates
-    .map((candidate) => {
+  const allRanked = mergedCandidates.candidates.map((candidate) => {
       const row = candidate.row;
       const code = ashareRowSymbol(row);
       const manual = manualRows.matches.get(code);
@@ -138,12 +164,14 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
           row.SJLHZ
         )
       );
-    })
-    .sort(compareRankingRows);
+    });
+  applyAshareValuations(allRanked, marketSnapshot);
+  const selectionSort = (items) => sortAshareRankingRowsForOptions(items, options);
+  allRanked.sort(ashareRankingSort(options));
   const rankingSelection = selectDisplayRowsWithForced(allRanked, {
     limit: options.analysisLimit,
     displayFn: isBrightRankingRow,
-    sortFn: sortRankingRows
+    sortFn: selectionSort
   });
   const positive = rankingSelection.displayRows;
   const rankedMap = rankingSelection.selectedMap;
@@ -215,7 +243,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
     const textSignals = await scanAsharePdfSignals(row, force, textDiagnostics, options);
     mergeTextSignalsIntoRankingRow(row, textSignals);
   });
-  ranked.sort(compareRankingRows);
+  ranked.sort(ashareRankingSort(options));
   await attachAnnouncementReactions(ranked, "cn", force, progress);
   const diagnostics = {
     version: 1,
@@ -231,7 +259,9 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
       actualFilings: actualRows.length,
       forecastRows: forecastRows.length,
       forecastUsed: forecastRowsUsed.length,
-      forecastCoveredByReport: mergedCandidates.forecastCoveredByReport.length
+      forecastCoveredByReport: mergedCandidates.forecastCoveredByReport.length,
+      valuationScored: allRanked.filter((row) => row.valuation?.status === "ok").length,
+      valuationMissing: allRanked.filter((row) => row.valuation?.status !== "ok").length
     },
     manualCompanyMissing: manualRows.missing,
     textDocsMissing: textDiagnostics.textDocsMissing,
@@ -273,7 +303,9 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
         name: row.name,
         filingDate: row.filing.filingDate,
         reportDate: row.filing.reportDate,
-        metricScore: row.score,
+        metricScore: row.baseScore ?? row.score,
+        valuationAdjustment: row.valuation?.adjustment ?? 0,
+        compositeScore: row.score,
         reason: `超过本次分析数量 ${options.analysisLimit}，未展示在榜单中`
       }))
   };
@@ -286,10 +318,12 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
     analysisOptions: {
       analysisLimit: options.analysisLimit,
       reuseAnalysis: options.reuseAnalysis,
-      order: "filingDateDescThenScore",
+      order: options.sortKey === "filingDate"
+        ? `filingDate${options.sortDirection === "asc" ? "Asc" : "Desc"}ThenReportPeriodThenCompositeScore`
+        : "reportPeriodDescThenCompositeScoreThenFilingDate",
       disclosureLookbackDays: RANKING_DISCLOSURE_LOOKBACK_DAYS,
       minScore: RANKING_MIN_SCORE,
-      method: "东方财富最近披露财报结构化数据 + 业绩预告兜底 + 规则评分；同公司同报告期正式财报覆盖预告",
+      method: "东方财富最近披露财报结构化数据 + 业绩预告兜底 + 基本面规则评分 + 分行业当前估值修正；同公司同报告期正式财报覆盖预告",
       usesLLM: false,
       includeCashFlow: options.includeCashFlow,
       cashFlowThresholdPct: options.cashFlowThresholdPct,
@@ -300,6 +334,7 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
       filings: "东方财富数据中心 RPT_LICO_FN_CPD + RPT_PUBLIC_OP_NEWPREDICT",
       text: "东方财富财报/业绩预告 PDF 正文；regex/string keyword matching，不调用大模型",
       universe: `东方财富 A股最近 ${RANKING_DISCLOSURE_LOOKBACK_DAYS} 天已披露财报和业绩预告数据`,
+      valuation: "东方财富 RPT_VALUEANALYSIS_DET 最新交易日 PE_TTM、PB_MRQ、PS_TTM；按细分行业或估值模板计算当前横向分位，不含五年历史分位",
       nextEarnings: "东方财富 RPT_PUBLIC_BS_APPOIN 预约披露时间",
       priceReaction: "东方财富日 K 收盘价"
     },
@@ -327,5 +362,9 @@ async function getAshareRankings(force = false, options = parseRankingOptions(),
 }
 
 module.exports = {
-  getAshareRankings
+  getAshareRankings,
+  compareAshareRankingRows,
+  sortAshareRankingRows,
+  compareAshareRankingRowsByDisclosure,
+  sortAshareRankingRowsForOptions
 };

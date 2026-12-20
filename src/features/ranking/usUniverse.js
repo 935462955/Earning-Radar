@@ -35,12 +35,14 @@ async function buildUsRankingUniverse({ range, force, options, diagnostics, prog
     if (existing) {
       existing.sources = sourceSet(...existing.sources, "calendar");
       existing.calendarDates = sourceSet(...existing.calendarDates, ...item.calendarDates);
+      existing.calendarEvents = [...(existing.calendarEvents || []), ...(item.calendarEvents || [])];
       existing.calendarName = item.name;
     } else {
       universeMap.set(item.symbol, {
         symbol: item.symbol,
         sources: ["calendar"],
         calendarDates: item.calendarDates,
+        calendarEvents: item.calendarEvents || [],
         calendarName: item.name
       });
     }

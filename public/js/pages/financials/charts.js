@@ -34,6 +34,7 @@ const STATEMENT_DEFINITIONS = [
       ["investmentIncome", "投资收益", "positive"],
       ["fairValueChangeIncome", "公允价值变动", "positive"],
       ["otherIncome", "其他收益", "positive"],
+      ["otherIncomeExpenseNet", "其他收入（费用）净额", "positive"],
       ["nonOperatingIncome", "营业外收入", "positive"],
       ["nonOperatingExpense", "营业外支出", "negative"]
     ]
@@ -44,30 +45,52 @@ const STATEMENT_DEFINITIONS = [
     caption: "期末明细 · 绝对金额",
     metrics: [
       ["cash", "货币资金", "positive"],
+      ["tradingFinancialAssets", "交易性金融资产", "positive"],
+      ["derivativeFinancialAssets", "衍生金融资产", "positive"],
       ["notesReceivable", "应收票据", "positive"],
       ["accountsReceivable", "应收账款", "positive"],
       ["financeReceivable", "应收款项融资", "positive"],
       ["prepayments", "预付款项", "positive"],
       ["otherReceivables", "其他应收款", "positive"],
       ["inventory", "存货", "positive"],
+      ["contractAssets", "合同资产", "positive"],
+      ["heldForSaleAssets", "持有待售资产", "positive"],
+      ["currentPortionNoncurrentAssets", "一年内到期非流动资产", "positive"],
       ["otherCurrentAssets", "其他流动资产", "positive"],
       ["fixedAssets", "固定资产", "positive"],
       ["constructionInProgress", "在建工程", "positive"],
       ["rightOfUseAssets", "使用权资产", "positive"],
       ["intangibleAssets", "无形资产", "positive"],
+      ["goodwill", "商誉", "positive"],
+      ["developmentCosts", "开发支出", "positive"],
+      ["longTermPrepaidExpenses", "长期待摊费用", "positive"],
+      ["investmentProperties", "投资性房地产", "positive"],
+      ["longTermReceivables", "长期应收款", "positive"],
+      ["debtInvestments", "债权投资", "positive"],
+      ["otherDebtInvestments", "其他债权投资", "positive"],
+      ["otherEquityInvestments", "其他权益工具投资", "positive"],
+      ["otherNoncurrentFinancialAssets", "其他非流动金融资产", "positive"],
       ["longTermEquityInvestment", "长期股权投资", "positive"],
       ["deferredTaxAssets", "递延所得税资产", "positive"],
       ["otherNoncurrentAssets", "其他非流动资产", "positive"],
       ["shortTermLoans", "短期借款", "negative"],
+      ["tradingFinancialLiabilities", "交易性金融负债", "negative"],
+      ["derivativeFinancialLiabilities", "衍生金融负债", "negative"],
       ["notesPayable", "应付票据", "negative"],
       ["accountsPayable", "应付账款", "negative"],
       ["contractLiabilities", "合同负债", "negative"],
       ["employeeCompensationPayable", "应付职工薪酬", "negative"],
       ["taxesPayable", "应交税费", "negative"],
       ["otherPayables", "其他应付款", "negative"],
+      ["heldForSaleLiabilities", "持有待售负债", "negative"],
       ["otherCurrentLiabilities", "其他流动负债", "negative"],
       ["currentPortionNoncurrentLiabilities", "一年内到期非流动负债", "negative"],
+      ["currentProvisions", "流动预计负债", "negative"],
+      ["noncurrentProvisions", "预计负债", "negative"],
       ["leaseLiabilities", "租赁负债", "negative"],
+      ["longTermPayables", "长期应付款", "negative"],
+      ["specialPayables", "专项应付款", "negative"],
+      ["deferredTaxLiabilities", "递延所得税负债", "negative"],
       ["deferredIncome", "递延收益", "negative"]
     ]
   },
@@ -116,12 +139,17 @@ const BALANCE_SECTIONS = [
     group: "positive",
     items: [
       ["cash", "货币资金"],
+      ["tradingFinancialAssets", "交易性金融资产"],
+      ["derivativeFinancialAssets", "衍生金融资产"],
       ["notesReceivable", "应收票据"],
       ["accountsReceivable", "应收账款"],
       ["financeReceivable", "应收款项融资"],
       ["prepayments", "预付款项"],
       ["otherReceivables", "其他应收款"],
       ["inventory", "存货"],
+      ["contractAssets", "合同资产"],
+      ["heldForSaleAssets", "持有待售资产"],
+      ["currentPortionNoncurrentAssets", "一年内到期非流动资产"],
       ["otherCurrentAssets", "其他流动资产"]
     ]
   },
@@ -135,6 +163,14 @@ const BALANCE_SECTIONS = [
       ["rightOfUseAssets", "使用权资产"],
       ["intangibleAssets", "无形资产"],
       ["goodwill", "商誉"],
+      ["developmentCosts", "开发支出"],
+      ["longTermPrepaidExpenses", "长期待摊费用"],
+      ["investmentProperties", "投资性房地产"],
+      ["longTermReceivables", "长期应收款"],
+      ["debtInvestments", "债权投资"],
+      ["otherDebtInvestments", "其他债权投资"],
+      ["otherEquityInvestments", "其他权益工具投资"],
+      ["otherNoncurrentFinancialAssets", "其他非流动金融资产"],
       ["longTermEquityInvestment", "长期股权投资"],
       ["deferredTaxAssets", "递延所得税资产"],
       ["otherNoncurrentAssets", "其他非流动资产"]
@@ -145,13 +181,19 @@ const BALANCE_SECTIONS = [
     title: "经营性负债",
     group: "negative",
     items: [
+      ["tradingFinancialLiabilities", "交易性金融负债"],
+      ["derivativeFinancialLiabilities", "衍生金融负债"],
       ["notesPayable", "应付票据"],
       ["accountsPayable", "应付账款"],
       ["contractLiabilities", "合同负债"],
       ["employeeCompensationPayable", "应付职工薪酬"],
       ["taxesPayable", "应交税费"],
       ["otherPayables", "其他应付款"],
+      ["heldForSaleLiabilities", "持有待售负债"],
       ["otherCurrentLiabilities", "其他流动负债"],
+      ["currentProvisions", "流动预计负债"],
+      ["noncurrentProvisions", "预计负债"],
+      ["deferredTaxLiabilities", "递延所得税负债"],
       ["deferredIncome", "递延收益"]
     ]
   },
@@ -163,6 +205,8 @@ const BALANCE_SECTIONS = [
       ["shortTermLoans", "短期借款"],
       ["currentPortionNoncurrentLiabilities", "一年内到期非流动负债"],
       ["longTermDebt", "长期债务"],
+      ["longTermPayables", "长期应付款"],
+      ["specialPayables", "专项应付款"],
       ["leaseLiabilities", "租赁负债"]
     ]
   }
@@ -254,10 +298,6 @@ function cashflowStatementContent() {
       <section class="cashflow-subchart-card is-wide">
         <h4>现金净变动桥</h4>
         <div class="cashflow-subchart is-summary" id="financial-cashflow-summary" role="img" aria-label="现金净变动桥"></div>
-      </section>
-      <section class="cashflow-subchart-card is-wide">
-        <h4>最近八季度利润与现金趋势</h4>
-        <div class="cashflow-subchart is-trend" id="financial-cashflow-trend" role="img" aria-label="最近八季度净利润经营现金流自由现金流趋势"></div>
       </section>
     </div>`;
 }
@@ -371,13 +411,20 @@ function incomeWaterfallRows(payload, point) {
   }
   result("operatingProfit", "营业利润", operatingProfit);
   if (payload.market === "us") {
-    change("financeExpense", "利息费用", financialValue(point, "financeExpense"), "deduct");
-    change("interestIncome", "利息收入", financialValue(point, "interestIncome"));
-    change("investmentIncome", "投资收益", financialValue(point, "investmentIncome"));
-    change("fairValueChangeIncome", "公允价值变动", financialValue(point, "fairValueChangeIncome"));
+    const otherIncomeExpenseNet = financialValue(point, "otherIncomeExpenseNet");
+    if (otherIncomeExpenseNet != null) {
+      change("otherIncomeExpenseNet", "其他收入（费用）净额", otherIncomeExpenseNet);
+    } else {
+      change("financeExpense", "利息费用", financialValue(point, "financeExpense"), "deduct");
+      change("interestIncome", "利息收入", financialValue(point, "interestIncome"));
+      change("investmentIncome", "投资收益", financialValue(point, "investmentIncome"));
+      change("fairValueChangeIncome", "公允价值变动", financialValue(point, "fairValueChangeIncome"));
+      change("nonOperatingIncome", "其他非经营性收入（费用）", financialValue(point, "nonOperatingIncome"));
+    }
+  } else {
+    change("nonOperatingIncome", "营业外收入", financialValue(point, "nonOperatingIncome"));
+    change("nonOperatingExpense", "营业外支出", financialValue(point, "nonOperatingExpense"), "deduct");
   }
-  change("nonOperatingIncome", "营业外收入", financialValue(point, "nonOperatingIncome"));
-  change("nonOperatingExpense", "营业外支出", financialValue(point, "nonOperatingExpense"), "deduct");
   result("totalProfit", "利润总额", financialValue(point, "totalProfit"));
   change("incomeTaxExpense", "所得税", financialValue(point, "incomeTaxExpense"), "deduct");
   result("netProfit", "净利润", financialValue(point, "netProfit") ?? financialValue(point, "netIncome"));
@@ -423,6 +470,8 @@ function renderIncomeKpis(payload, point, allPoints) {
   const operatingProfit = financialValue(point, "operatingProfit");
   const netIncome = financialValue(point, "netIncome");
   const deductedNetIncome = financialValue(point, "deductedNetIncome");
+  const otherIncomeExpenseNet = financialValue(point, "otherIncomeExpenseNet");
+  const totalProfit = financialValue(point, "totalProfit");
   const prior = allPoints.find((candidate) => candidate.year === point.year - 1 && candidate.quarter === point.quarter);
   const priorRevenue = financialValue(prior, "revenue");
   const priorGrossProfit = incomeGrossProfit(prior || {});
@@ -437,6 +486,7 @@ function renderIncomeKpis(payload, point, allPoints) {
   const operatingMarginDelta = operatingMargin != null && priorOperatingMargin != null ? operatingMargin - priorOperatingMargin : null;
   const netIncomeYoy = growthRate(netIncome, priorNetIncome);
   const deductedCoverage = ratioValue(deductedNetIncome, netIncome);
+  const otherIncomeShare = ratioValue(otherIncomeExpenseNet, totalProfit);
   const revenueStatus = revenue == null
     ? assessment("neutral", "待判断", "缺少营业收入")
     : revenue < 0
@@ -492,12 +542,21 @@ function renderIncomeKpis(payload, point, allPoints) {
           : deductedCoverage >= 0.5
             ? assessment("watch", "关注", "扣非利润与归母利润存在明显差距")
             : assessment("bad", "较差", "扣非利润不足归母利润的一半");
+  const otherIncomeStatus = otherIncomeExpenseNet == null
+    ? assessment("neutral", "待判断", "缺少其他收入（费用）净额")
+    : Math.abs(otherIncomeShare ?? 0) >= 0.3
+      ? assessment("watch", "关注", "非经营性项目对税前利润影响较大")
+      : Math.abs(otherIncomeShare ?? 0) >= 0.1
+        ? assessment("watch", "关注", "非经营性项目对税前利润有一定影响")
+        : assessment("good", "较好", "税前利润主要由营业利润贡献");
   const cards = [
     ["营业收入", statementMoneyDisplay(revenue, payload), `同比 ${percentDisplay(revenueYoy)}`, revenueStatus],
     ["毛利润", statementMoneyDisplay(grossProfit, payload), `毛利率 ${percentDisplay(grossMargin)}`, grossProfitStatus],
     ["营业利润", statementMoneyDisplay(operatingProfit, payload), `营业利润率 ${percentDisplay(operatingMargin)}`, operatingProfitStatus],
     ["归母净利润", statementMoneyDisplay(netIncome, payload), `同比 ${percentDisplay(netIncomeYoy)}`, netIncomeStatus],
-    ["扣非净利润", statementMoneyDisplay(deductedNetIncome, payload), `占归母 ${percentDisplay(deductedCoverage)}`, deductedStatus]
+    payload.market === "us"
+      ? ["其他收入净额", statementMoneyDisplay(otherIncomeExpenseNet, payload), `占税前 ${percentDisplay(otherIncomeShare)}`, otherIncomeStatus]
+      : ["扣非净利润", statementMoneyDisplay(deductedNetIncome, payload), `占归母 ${percentDisplay(deductedCoverage)}`, deductedStatus]
   ];
   container.innerHTML = assessmentCardsHtml(cards);
 }
@@ -889,36 +948,6 @@ function renderCashflowKpis(payload, point, allPoints) {
   </div>`).join("");
 }
 
-function cashflowTrendOption(payload, point, allPoints) {
-  const selectedKey = (point.year || 0) * 10 + (point.quarter || 0);
-  const trendPoints = allPoints
-    .filter((candidate) => (candidate.year || 0) * 10 + (candidate.quarter || 0) <= selectedKey)
-    .slice(-8);
-  const series = [
-    ["归母净利润", "netIncome", "#64748b"],
-    ["经营现金流", "operatingCashFlow", "#18a9e6"],
-    ["自由现金流", "freeCashFlow", "#0f766e"]
-  ].map(([name, key, color]) => ({
-    name,
-    type: "line",
-    smooth: true,
-    symbolSize: 7,
-    connectNulls: false,
-    lineStyle: { width: 3, color },
-    itemStyle: { color },
-    data: trendPoints.map((candidate) => financialValue(candidate, key))
-  }));
-  return {
-    animationDuration: 320,
-    tooltip: { trigger: "axis", appendToBody: true },
-    legend: { top: 0, right: 8 },
-    grid: { left: 70, right: 24, top: 42, bottom: 46 },
-    xAxis: { type: "category", data: trendPoints.map(pointLabel), axisLabel: { color: "#344054", fontWeight: 700 } },
-    yAxis: { type: "value", name: payload.unitLabel, axisLabel: { formatter: moneyAxisFormatter(payload) }, splitLine: { lineStyle: { color: "#e5eaf1" } } },
-    series
-  };
-}
-
 function statementChartOption(payload, point, definition) {
   if (definition.id === "income") return incomeWaterfallOption(payload, point);
   const rows = statementRows(payload, point, definition);
@@ -977,10 +1006,8 @@ function initStatementComparison(payload, points) {
         const element = document.getElementById(`financial-cashflow-${section.id}`);
         return element ? { definition, section, chart: window.echarts.init(element, null, { renderer: "canvas" }) } : null;
       });
-      for (const section of [{ id: "summary" }, { id: "trend" }]) {
-        const element = document.getElementById(`financial-cashflow-${section.id}`);
-        cashflowCharts.push(element ? { definition, section, chart: window.echarts.init(element, null, { renderer: "canvas" }) } : null);
-      }
+      const summaryElement = document.getElementById("financial-cashflow-summary");
+      cashflowCharts.push(summaryElement ? { definition, section: { id: "summary" }, chart: window.echarts.init(summaryElement, null, { renderer: "canvas" }) } : null);
       return cashflowCharts.filter(Boolean);
     }
     const element = document.getElementById(`financial-statement-${definition.id}`);
@@ -1007,10 +1034,6 @@ function initStatementComparison(payload, points) {
       }
       if (definition.id !== "cashflow") {
         chart.setOption(statementChartOption(payload, point, definition), true);
-        return;
-      }
-      if (section.id === "trend") {
-        chart.setOption(cashflowTrendOption(payload, point, points), true);
         return;
       }
       const rows = section.id === "summary"
@@ -1063,7 +1086,14 @@ export function renderFinancialCharts(payload, points) {
         financialSeries(payload, marketPoints, "netIncome", { type: "bar", color: "#10b981" }),
         financialForecastSeries(payload, marketPoints, "forecastRevenue", { name: "预告营收", metricKey: "revenue", type: "bar", color: "#60a5fa" }),
         financialForecastSeries(payload, marketPoints, "forecastNetIncome", { name: "预告归母净利润", metricKey: "netIncome", type: "bar", color: "#34d399" }),
-        financialSeries(payload, marketPoints, "marketCap", { type: "line", yAxisIndex: 1, color: "#111827" })
+        financialSeries(payload, marketPoints, "marketCap", {
+          type: "line",
+          yAxisIndex: 1,
+          color: "#111827",
+          // Forecast categories do not carry market-cap values. Keep the latest
+          // market-cap snapshot connected to the last reported-quarter value.
+          connectNulls: true
+        })
       ]
     },
     ...(shareholderPoints.length
@@ -1141,9 +1171,11 @@ export function renderFinancialCharts(payload, points) {
       ]
     }
   ];
+  const [marketCapChart, ...otherCharts] = chartDefs;
   $("#financial-charts").innerHTML = [
+    chartContainer(marketCapChart.title, marketCapChart.id, marketCapChart.wide),
     statementModuleHtml(points),
-    ...chartDefs.map((chart) => chartContainer(chart.title, chart.id, chart.wide))
+    ...otherCharts.map((chart) => chartContainer(chart.title, chart.id, chart.wide))
   ].join("");
   if (!window.echarts) {
     $("#financial-charts").innerHTML = '<div class="empty-cell">ECharts 加载失败，无法绘制图表。</div>';
